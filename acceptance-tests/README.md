@@ -50,6 +50,24 @@ state ripristinate correttamente.
 
 Ricavi attesi di novembre: 2255,00 euro.
 
+### Copertura funzionale fatture da implementare
+
+La suite dedicata alle fatture dovrà verificare:
+
+- Selezione del mese.
+- Filtri per stato, categoria e fornitore.
+- Aggiornamento dinamico dei contatori.
+- Combinazione e persistenza dei filtri.
+- Paginazione e ripristino della pagina.
+- Gestione degli arretrati.
+- Coerenza dei KPI mensili.
+- Visualizzazione responsive delle azioni.
+- Fatture pagate, non pagate e parzialmente pagate.
+- Protezione dall'eliminazione con pagamenti associati.
+
+Stato: NOT RUN.
+Implementazione prevista in un branch dedicato.
+
 ### Verifiche ancora aperte
 
 - Revisione responsive complessiva.

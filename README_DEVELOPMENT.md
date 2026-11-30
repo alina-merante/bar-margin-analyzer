@@ -25,6 +25,33 @@ dedicate all'ambiente di test.
 L'accesso remoto privato avviene tramite Tailscale.
 Non esporre pubblicamente l'ambiente di test.
 
+### Vincoli operativi per Agent e strumenti automatici
+
+Prima di qualsiasi intervento leggere README.md,
+README_DEVELOPMENT.md, README_ARCHITECTURE.md e,
+quando pertinente, acceptance-tests/README.md.
+
+- Verificare il branch attivo e l'ambiente richiesto.
+- Ambiente standard: frontend 5173, backend 8000.
+- Ambiente PWA isolato: frontend 5174, backend 8001.
+- Non confondere i due ambienti.
+- Utilizzare esclusivamente credenziali autorizzate.
+- Non inventare credenziali di accesso.
+- Non modificare porte, servizi, database o configurazioni
+  senza autorizzazione esplicita.
+- Non arrestare processi per risolvere problemi di accesso.
+- Non aggirare autenticazione, CSRF o isolamento tenant.
+- L'accesso Tailscale richiede un dispositivo autorizzato.
+- Un errore di risoluzione MagicDNS dal Codespace non
+  dimostra che l'applicazione sia indisponibile.
+- Se l'ambiente non è accessibile, interrompere la verifica
+  e documentare il blocco.
+- Non dichiarare superato un test grafico senza avere
+  effettivamente visualizzato l'interfaccia autenticata.
+- Verificare sempre se la documentazione necessita
+  aggiornamenti.
+- Non creare report, commit, push o branch non richiesti.
+
 ## Test frontend
 
     npm --prefix frontend test

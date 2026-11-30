@@ -17,8 +17,7 @@ import {
 import {
   countInvoicesByCategory,
   filterInvoiceList,
-  mergeUniqueInvoices,
-} from "../invoiceCollections";
+  } from "../invoiceCollections";
 import { extractApiErrorMessage } from "../apiErrors";
 import { validateInvoiceAmounts, validateInvoiceDates } from "../invoiceValidation";
 
@@ -26,6 +25,7 @@ function formatEuro(value) {
   return new Intl.NumberFormat("it-IT", {
     style: "currency",
     currency: "EUR",
+    useGrouping: "always",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number(value) || 0);
@@ -627,7 +627,36 @@ useEffect(() => {
       .sort((a, b) => a.localeCompare(b, "it"));
   }, [invoiceCategories]);
 
-  const allVisibleInvoices = mergeUniqueInvoices(currentMonthInvoices, arrearsInvoices);
+  // Contatori dei filtri: categoria e fornitore,
+  // indipendenti dallo stato attualmente selezionato.
+  const countForStatus = (source, status) =>
+    filterInvoiceList(source, {
+      supplierSearch,
+      statusFilter: status,
+      categoryFilter,
+      month,
+      today,
+      categoryForInvoice: (invoice) =>
+        getCategoryLabel(invoice, knownCategoryNames),
+    }).length;
+
+  const statusCounts = {
+    all: countForStatus(currentMonthInvoices, "all"),
+    paid: countForStatus(currentMonthInvoices, "paid"),
+    due: countForStatus(currentMonthInvoices, "due"),
+    overdue: countForStatus(currentMonthInvoices, "overdue"),
+    arrears: countForStatus(arrearsInvoices, "year-overdue"),
+  };
+
+  const allVisibleInvoices = filterInvoiceList(invoicesForView, {
+    supplierSearch,
+    statusFilter,
+    categoryFilter: "",
+    month,
+    today,
+    categoryForInvoice: (invoice) =>
+      getCategoryLabel(invoice, knownCategoryNames),
+  });
 
   const categoryOptions = useMemo(() => {
     const counts = new Map();
@@ -665,7 +694,6 @@ useEffect(() => {
     return categoryOptions.find((category) => category.label === categoryFilter) || null;
   }, [categoryOptions, categoryFilter]);
 
-  const invoiceSearchScope = invoicesForView;
 
   const filteredInvoices = filterInvoiceList(invoicesForView, {
       supplierSearch,
@@ -675,6 +703,43 @@ useEffect(() => {
       today,
       categoryForInvoice: (invoice) => getCategoryLabel(invoice, knownCategoryNames),
     });
+
+
+  const pageSize = 10;
+  const [invoicePage, setInvoicePage] = useState(1);
+
+  useEffect(() => {
+    setInvoicePage(1);
+  }, [month, supplierSearch, statusFilter, categoryFilter]);
+
+  const totalPages = Math.max(
+    1, Math.ceil(filteredInvoices.length / pageSize)
+  );
+
+  const currentPage = Math.min(invoicePage, totalPages);
+
+  useEffect(() => {
+    setInvoicePage(page => Math.min(page, totalPages));
+  }, [totalPages]);
+
+  const pageStart = (currentPage - 1) * pageSize;
+  const paginatedInvoices = filteredInvoices.slice(
+    pageStart, pageStart + pageSize
+  );
+
+  const firstPageNumber = Math.max(
+    1, Math.min(currentPage - 2, totalPages - 4)
+  );
+
+  const pageNumbers = Array.from(
+    { length: Math.min(5, totalPages) },
+    (_, index) => firstPageNumber + index
+  );
+
+  function changeInvoicePage(page) {
+    setInvoicePage(Math.max(1, Math.min(page, totalPages)));
+    scrollToInvoicesTable();
+  }
 
   const selectedInvoiceRawUrl = getInvoiceDocumentUrl(selectedInvoice);
   const protectedInvoice = useProtectedFiles([selectedInvoiceRawUrl]);
@@ -691,7 +756,7 @@ useEffect(() => {
           <h1 className="invoices-dashboard-title">Fatture 🧾</h1>
           <p className="invoices-dashboard-subtitle">
             {statusFilter === "year-overdue" ? (
-              `Arretrati ${selectedYear} · ${arrearsInvoices.length} fatture`
+              `Arretrati ${selectedYear} · ${statusCounts.arrears} fatture`
             ) : (
               formatMonthHuman(month)
             )}
@@ -791,10 +856,9 @@ useEffect(() => {
           className={`invoice-status-filter ${statusFilter === "all" ? "active" : ""}`}
           onClick={() => {
             setStatusFilter("all");
-            setCategoryFilter("");
           }}
         >
-          Tutte ({currentMonthInvoices.length})
+          Tutte ({statusCounts.all})
         </button>
 
         <button
@@ -802,10 +866,9 @@ useEffect(() => {
           className={`invoice-status-filter ${statusFilter === "paid" ? "active" : ""}`}
           onClick={() => {
             setStatusFilter("paid");
-            setCategoryFilter("");
           }}
         >
-          ✓ Pagate ({monthPaidInvoices.length})
+          ✓ Pagate ({statusCounts.paid})
         </button>
 
         <button
@@ -813,10 +876,9 @@ useEffect(() => {
           className={`invoice-status-filter ${statusFilter === "due" ? "active" : ""}`}
           onClick={() => {
             setStatusFilter("due");
-            setCategoryFilter("");
           }}
         >
-          ⏰ Da pagare ({monthDueInvoices.length})
+          ⏰ Da pagare ({statusCounts.due})
         </button>
 
         <button
@@ -826,10 +888,9 @@ useEffect(() => {
           }`}
           onClick={() => {
             setStatusFilter("overdue");
-            setCategoryFilter("");
           }}
         >
-          ✗ Scadute ({monthOverdueInvoices.length})
+          ✗ Scadute ({statusCounts.overdue})
         </button>
 
         <div className="invoice-category-filter-bar">
@@ -868,6 +929,20 @@ useEffect(() => {
                 </div>
 
                 <div className="invoice-category-grid">
+                  {!categorySearch.trim() && (
+                    <button
+                      type="button"
+                      aria-pressed={!draftCategoryFilter}
+                      className={`invoice-category-card ${!draftCategoryFilter ? "active" : ""}`}
+                      onClick={() => setDraftCategoryFilter("")}
+                    >
+                      <span className="invoice-category-radio" aria-hidden="true" />
+                      <span className="invoice-category-card-name">Tutte le categorie</span>
+                      <span className="invoice-category-card-count">
+                        {allVisibleInvoices.length}
+                      </span>
+                    </button>
+                  )}
                   {filteredCategoryOptions.length ? (
                     filteredCategoryOptions.map((category) => (
                       <button
@@ -879,10 +954,10 @@ useEffect(() => {
                         }`}
                         onClick={() => setDraftCategoryFilter(category.label)}
                       >
-                        <span className="invoice-category-card-icon">{category.icon}</span>
+                        <span className="invoice-category-radio" aria-hidden="true" />
                         <span className="invoice-category-card-name">{category.label}</span>
                         <span className="invoice-category-card-count">
-                          {category.count} {category.count === 1 ? "fattura" : "fatture"}
+                          {category.count}
                         </span>
                       </button>
                     ))
@@ -940,10 +1015,9 @@ useEffect(() => {
           }`}
           onClick={() => {
             setStatusFilter("year-overdue");
-            setCategoryFilter("");
           }}
         >
-          📅 Arretrati {selectedYear} ({arrearsInvoices.length})
+          📅 Arretrati {selectedYear} ({statusCounts.arrears})
         </button>
 
       </section>
@@ -988,7 +1062,7 @@ useEffect(() => {
         </div>
 
         {filteredInvoices.length ? (
-          filteredInvoices.map((invoice) => {
+          paginatedInvoices.map((invoice) => {
             const status = getInvoiceDateStatus(invoice, today);
             const linkedAmount = Number(invoice.linked_amount) || 0;
             const remainingAmount = getInvoiceRemainingAmount(invoice);
@@ -997,6 +1071,31 @@ useEffect(() => {
 
             return (
               <div className={`invoice-clean-table-row ${status}${urgent ? " urgent" : ""}`} key={invoice.id}>
+                <details className="invoice-mobile-disclosure">
+                  <summary>
+                    <span className="invoice-mobile-info">
+                      <strong>{invoice.supplier || "Fornitore"}</strong>
+                      <small>
+                        {getInvoiceNumberDisplay(invoice.invoice_number)}
+                      </small>
+                      <small>{formatDate(invoice.due_date)}</small>
+                    </span>
+                    <span className="invoice-mobile-amount">
+                      <strong>{formatEuro(invoice.total)}</strong>
+                      <small className={`invoice-mobile-status ${status}`}>
+                        {invoice.status === "paid"
+                          ? "Pagata"
+                          : status === "overdue"
+                            ? "Scaduta"
+                            : urgent
+                              ? "In scadenza"
+                              : "Da pagare"}
+                      </small>
+                    </span>
+                    <span className="invoice-mobile-chevron"
+                          aria-hidden="true">⌄</span>
+                  </summary>
+                </details>
                 <div className="invoice-modern-supplier">{invoice.supplier || "Fornitore"}</div>
 
                 <div className="invoice-modern-number">
@@ -1020,7 +1119,7 @@ useEffect(() => {
                 </div>
 
                 <div className="invoice-modern-category">
-                  {getCategoryIcon(getCategoryLabel(invoice, knownCategoryNames))} {getCategoryLabel(
+                  {getCategoryLabel(
                     invoice,
                     knownCategoryNames
                   )}
@@ -1030,18 +1129,30 @@ useEffect(() => {
                   <strong>{formatEuro(invoice.total)}</strong>
                 </div>
 
-                <div className="invoice-action-cell">
+                <div className="invoice-row-actions">
+                  <div className="invoice-action-cell">
                   <button
                     type="button"
-                    className="invoice-icon-btn"
+                    className="invoice-icon-btn invoice-view-action"
                     onClick={() => setSelectedInvoice(invoice)}
                     title="Visualizza fattura"
                   >
-                    👁️
+                    <svg viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" strokeWidth="1.7"
+                      strokeLinecap="round" strokeLinejoin="round"
+                      aria-hidden="true">
+                      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                    <span>Visualizza</span>
                   </button>
                 </div>
 
                 <div className="invoice-action-cell invoice-payment-cell">
+                  <div className="invoice-desktop-payment-summary">
+                    <span>Pagato: {formatEuro(linkedAmount)}</span>
+                    <span>Residuo: {formatEuro(remainingAmount)}</span>
+                  </div>
                   {invoice.status === "paid" ? (
                     <span className="invoice-payment-paid">✓ Pagata</span>
                   ) : (
@@ -1074,7 +1185,7 @@ useEffect(() => {
                 <div className="invoice-action-cell">
                   <button
                     type="button"
-                    className={`invoice-icon-btn delete ${Number(invoice.linked_amount) > 0 ? "disabled" : ""}`}
+                    className={`invoice-icon-btn invoice-delete-action delete ${Number(invoice.linked_amount) > 0 ? "disabled" : ""}`}
                     disabled={Number(invoice.linked_amount) > 0}
                     onClick={() => {
                       const invoiceNumber = invoice.invoice_number?.trim() || "non indicato";
@@ -1099,8 +1210,15 @@ useEffect(() => {
                         : "Elimina fattura"
                     }
                   >
-                    🗑️
+                    <svg viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" strokeWidth="1.7"
+                      strokeLinecap="round" strokeLinejoin="round"
+                      aria-hidden="true">
+                      <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />
+                    </svg>
+                    <span>Elimina</span>
                   </button>
+                </div>
                 </div>
               </div>
             );
@@ -1110,8 +1228,43 @@ useEffect(() => {
         )}
 
         {filteredInvoices.length ? (
-          <div className="invoice-table-footer">
-            Mostrate {filteredInvoices.length} di {invoiceSearchScope.length} fatture
+          <div className="invoice-table-footer invoice-pagination">
+            <span className="invoice-pagination-summary" role="status">
+              {pageStart + 1}–{Math.min(pageStart + pageSize, filteredInvoices.length)}
+              {" di "}{filteredInvoices.length} fatture
+            </span>
+
+            {totalPages > 1 && (
+              <nav className="invoice-pagination-controls"
+                   aria-label="Paginazione fatture">
+
+                <button type="button"
+                  aria-label="Pagina precedente"
+                  disabled={currentPage === 1}
+                  onClick={() => changeInvoicePage(currentPage - 1)}>
+                  ‹
+                </button>
+
+                {pageNumbers.map(page => (
+                  <button type="button"
+                    key={page}
+                    aria-label={`Pagina ${page}`}
+                    aria-current={page === currentPage ? "page" : undefined}
+                    className={page === currentPage ? "active" : ""}
+                    onClick={() => changeInvoicePage(page)}>
+                    {page}
+                  </button>
+                ))}
+
+                <button type="button"
+                  aria-label="Pagina successiva"
+                  disabled={currentPage === totalPages}
+                  onClick={() => changeInvoicePage(currentPage + 1)}>
+                  ›
+                </button>
+
+              </nav>
+            )}
           </div>
         ) : null}
       </section>

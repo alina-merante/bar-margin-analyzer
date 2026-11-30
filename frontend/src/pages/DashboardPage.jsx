@@ -54,15 +54,83 @@ function getReminderTone(value, fallbackTone = "danger", isCivilDate = false) {
   return getReminderToneForAge(getReminderAge(value, isCivilDate), fallbackTone);
 }
 
-function productIcon(name = "") {
-  const lower = name.toLowerCase();
 
-  if (lower.includes("caff")) return "☕";
-  if (lower.includes("cappuccino")) return "🥛";
-  if (lower.includes("cornetto") || lower.includes("croissant")) return "🥐";
-  if (lower.includes("spritz") || lower.includes("drink")) return "🍹";
 
-  return "🍽️";
+function CategoryExpensesChart({ items }) {
+  const colors = [
+    "#c8813a", "#39785b", "#92704e",
+    "#547c96", "#b65b50", "#8b729c",
+    "#b5a052", "#766c62"
+  ];
+
+  const rows = items
+    .map(item => ({
+      category: item.category || "Altro",
+      amount: Number(item.total_amount ?? item.expenses ?? 0)
+    }))
+    .filter(item => Number.isFinite(item.amount) && item.amount !== 0)
+    .sort((a, b) => b.amount - a.amount);
+
+  const total = rows.reduce((sum, item) => sum + item.amount, 0);
+  const canDraw = total > 0 && rows.every(item => item.amount > 0);
+  const segments = rows.map((item, index) => {
+    const start = canDraw
+      ? rows.slice(0, index).reduce(
+          (sum, row) => sum + row.amount / total * 100,
+          0
+        )
+      : 0;
+
+    const percent = canDraw ? item.amount / total * 100 : 0;
+
+    return {
+      ...item, percent, start,
+      color: colors[index % colors.length]
+    };
+  });
+
+  const gradient = segments.map(item =>
+    `${item.color} ${item.start}% ${item.start + item.percent}%`
+  ).join(", ");
+
+  return (
+    <article className="card dashboard-category-card">
+      <div className="card-title">Costi per categoria</div>
+
+      {!rows.length ? (
+        <p className="category-empty">
+          Nessun costo contabilizzato nel mese selezionato.
+        </p>
+      ) : (
+        <div className="category-chart-layout">
+          {canDraw && (
+            <div className="category-donut"
+              style={{ background: `conic-gradient(${gradient})` }}
+              aria-hidden="true">
+              <div className="category-donut-center">
+                <span>Totale</span>
+                <strong>{formatEuro(total)}</strong>
+              </div>
+            </div>
+          )}
+
+          <ul className="category-chart-legend">
+            {segments.map((item, index) => (
+              <li key={`${item.category}-${index}`}>
+                <span className="category-color"
+                  style={{ background: item.color }} />
+                <span className="category-name">{item.category}</span>
+                <span className="category-amount">
+                  <strong>{formatEuro(item.amount)}</strong>
+                  {canDraw && <small>{item.percent.toFixed(1).replace(".", ",")}%</small>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </article>
+  );
 }
 
 export default function DashboardPage({
@@ -73,6 +141,7 @@ export default function DashboardPage({
   pnl = { revenue: 0, expenses: 0, profit: 0 },
   trend = [],
   topProductsList = [],
+  expensesByCategory = [],
   pendingInvoices = [],
   pendingInvoicesAmount = 0,
   previousOverdueInvoices = [],
@@ -236,7 +305,17 @@ export default function DashboardPage({
 
       {hasPreviousOverdueInvoices ? (
   <div className="previous-overdue-alert">
-    <div className="previous-overdue-icon">⚠️</div>
+    <div className="previous-overdue-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24"
+               style={{ display: "block" }}>
+            <path d="M12 2 L23 21 H1 Z"
+                  fill="#F5B800" stroke="#D99A00"
+                  strokeLinejoin="round"/>
+            <path d="M12 8 V14" stroke="#513500"
+                  strokeWidth="2" strokeLinecap="round"/>
+            <circle cx="12" cy="17.5" r="1" fill="#513500"/>
+          </svg>
+        </div>
 
     <div>
       <strong>
@@ -295,6 +374,7 @@ export default function DashboardPage({
       </section>
 
       <section className="dashboard-content-grid">
+        <div className="dashboard-left-column">
         <article className="card dashboard-chart-card">
           <div className="card-title">Ricavi vs Costi</div>
           <div className="card-sub">Ultimi 6 mesi</div>
@@ -348,6 +428,12 @@ export default function DashboardPage({
           </div>
         </article>
 
+
+        <CategoryExpensesChart
+          items={expensesByCategory}
+        />
+        </div>
+
         <div className="dashboard-right-column">
           <article className="card">
             <div className="card-title">Prodotti top</div>
@@ -364,7 +450,7 @@ export default function DashboardPage({
 
                     <div className="product-info">
                       <div className="product-name">
-                        <span>{productIcon(product.product)}</span> {product.product}
+                        {product.product}
                       </div>
 
                       <div className="product-bar-wrap">
@@ -417,7 +503,12 @@ export default function DashboardPage({
               </div>
             </div>
 
-            <div className="invoice-critical-list">
+            <div
+              className="invoice-critical-list"
+              tabIndex={criticalInvoices.length > 0 ? 0 : undefined}
+              role="region"
+              aria-label="Elenco fatture da pagare"
+            >
               {criticalInvoices.length ? (
                 criticalInvoices.map((invoice) => {
                   const overdue = isInvoiceOverdue(invoice, today);

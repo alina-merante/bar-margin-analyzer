@@ -104,3 +104,16 @@ L'accuratezza OCR su documenti reali eterogenei e
 l'utilizzo su dispositivi fisici richiedono ulteriori verifiche.
 
 Alcuni analytics per categoria e fornitore sono incompleti.
+
+### Avanzamento revisione responsive
+
+Sono state introdotte modifiche responsive a navigazione,
+dashboard e pagina Fatture.
+
+La pagina Fatture utilizza una visualizzazione tabellare
+per contenitori ampi e dettagli espandibili per contenitori
+più stretti, con azioni adattive e categorie senza emoji.
+
+La build frontend del 30 novembre 2026 è riuscita.
+Restano da completare le verifiche grafiche residue,
+i test funzionali dedicati e la regressione complessiva.

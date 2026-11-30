@@ -230,6 +230,26 @@ Endpoint di riconciliazione:
 Un Payment manuale mantiene `transaction_id = NULL`, anche dopo essere stato
 collegato a una fattura tramite il flusso manuale esistente.
 
+#### Presentazione e filtri delle fatture
+
+- La visualizzazione si adatta alla larghezza del
+  contenitore: tabella oppure righe espandibili.
+- Sono disponibili i filtri Tutte, Pagate, Da pagare,
+  Scadute e Arretrati.
+- I contatori degli stati tengono conto della categoria
+  selezionata e della ricerca per fornitore.
+- Il cambio di stato mantiene la categoria selezionata.
+- Gli arretrati riguardano le fatture scadute e non
+  saldate dei mesi precedenti dell'anno selezionato.
+- La paginazione mostra fino a 10 fatture per pagina.
+- I KPI economici mantengono il riferimento mensile,
+  indipendentemente dal filtro categoria.
+- Le azioni Visualizza, Abbina pagamento, Gestisci
+  pagamenti ed Elimina rispettano le condizioni
+  funzionali esistenti.
+
+La validazione funzionale dedicata rimane da completare.
+
 ### Analytics
 
 Endpoint principali:

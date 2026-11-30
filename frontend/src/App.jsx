@@ -1735,6 +1735,7 @@ const overdueInvoicesAmount = useMemo(
                 pnl={pnl}
                 trend={trend}
                 topProductsList={topProductsList}
+                expensesByCategory={expensesByCategory.items}
                 pendingInvoices={pendingInvoices}
                 pendingInvoicesAmount={pendingInvoicesAmount}
                 invoices={invoices}
