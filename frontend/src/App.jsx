@@ -1483,7 +1483,12 @@ async function updateCashClosureReview(intakeId, action, payload) {
     }
   );
   const result = await responseJsonOrThrow(response);
-  await refreshAfterCashClosure(result, true);
+  if (action === "verify" || action === "unverify") {
+    applyCashClosureResult(result);
+    setReviewRefreshWarning("");
+  } else {
+    await refreshAfterCashClosure(result, true);
+  }
   return result;
 }
 
@@ -1493,6 +1498,10 @@ function handleCorrectCashClosure(intakeId, corrections) {
 
 function handleVerifyCashClosure(intakeId) {
   return updateCashClosureReview(intakeId, "verify");
+}
+
+function handleUnverifyCashClosure(intakeId) {
+  return updateCashClosureReview(intakeId, "unverify");
 }
 
 function handleApproveCashClosure(intakeId) {
@@ -1802,6 +1811,7 @@ previousOverdueInvoicesAmount={overdueInvoicesAmount}
                 retryCashClosureLoad={() => loadDocuments().catch(() => {})}
                 handleCorrectCashClosure={handleCorrectCashClosure}
                 handleVerifyCashClosure={handleVerifyCashClosure}
+                handleUnverifyCashClosure={handleUnverifyCashClosure}
                 handleApproveCashClosure={handleApproveCashClosure}
                 handleRejectCashClosure={handleRejectCashClosure}
                 handleReprocessCashClosure={handleReprocessCashClosure}
@@ -1832,6 +1842,7 @@ previousOverdueInvoicesAmount={overdueInvoicesAmount}
                   retryCashClosureLoad={() => loadDocuments().catch(() => {})}
                   handleCorrectCashClosure={handleCorrectCashClosure}
                   handleVerifyCashClosure={handleVerifyCashClosure}
+                  handleUnverifyCashClosure={handleUnverifyCashClosure}
                   handleApproveCashClosure={handleApproveCashClosure}
                   handleRejectCashClosure={handleRejectCashClosure}
                   handleReprocessCashClosure={handleReprocessCashClosure}

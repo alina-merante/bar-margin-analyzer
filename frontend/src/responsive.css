@@ -6058,3 +6058,2236 @@ button:focus-visible {
     display: none !important;
   }
 }
+
+/* === CHIUSURE DA VERIFICARE: FILTRI === */
+
+.dashboard-shell .cash-closure-review-page .cash-review-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  margin: 16px 0;
+  border: 0;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 1 auto;
+  gap: 8px;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 8px 16px;
+  margin: 0;
+  border: 1px solid #dfcbb5;
+  border-radius: 9px;
+  background: #ffffff;
+  color: var(--text-mid);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease,
+              border-color 0.15s ease;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label:hover {
+  background: #f8efe4;
+  border-color: #b67736;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label:has(input:checked) {
+  background: var(--crema);
+  border-color: #b67736;
+  color: var(--espresso);
+  font-weight: 500;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter input[type="radio"] {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  margin: 0;
+  accent-color: #a9692c;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label:has(input:focus-visible) {
+  outline: 2px solid #86521d;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-filter {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-filter > label {
+    width: 100%;
+    min-height: 44px;
+    white-space: normal;
+  }
+}
+
+/* === CHIUSURE DA VERIFICARE: SCHEDE === */
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label {
+  flex: 0 1 240px;
+  min-height: 44px;
+}
+
+/* Elenco e schede */
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-list {
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #dfc5a5;
+  border-radius: 12px;
+  background: #fffaf4;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+/* Intestazione documento */
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-heading {
+  gap: 8px 16px;
+  align-items: flex-start;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-heading > div {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-heading h3 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0 0 3px;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-heading p {
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-heading a {
+  font-size: 13px;
+  color: #86521d;
+  font-weight: 500;
+}
+
+/* Avvisi OCR */
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-anomalies {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #fff0d9;
+  color: #694516;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-anomalies ul {
+  margin: 3px 0 0;
+  padding-left: 17px;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-anomalies p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Campi modificabili */
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-fields {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(0, 1.5fr)
+    minmax(0, 1fr);
+  gap: 12px;
+  margin: 14px 0 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-fields label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-fields input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  border: 1px solid #dfcbb5;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 14px;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-fields input:focus-visible {
+  outline: 2px solid #b67736;
+  outline-offset: 1px;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-hint {
+  margin-top: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Pulsanti operativi */
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-card > .cash-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e5d5c3;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-actions > button {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 8px !important;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transform: none !important;
+  white-space: normal;
+  transition: background-color 0.15s ease,
+              border-color 0.15s ease;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-actions > .cash-action-secondary {
+  background: #ffffff;
+  border: 1px solid #d6b99b;
+  color: #825126;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-actions > .cash-action-primary {
+  background: #b66b27;
+  border: 1px solid #b66b27;
+  color: #ffffff;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-actions > .cash-review-reject {
+  background: #ffffff;
+  border: 1px solid #b34a42;
+  color: #9c342e;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-action-secondary:not(:disabled):hover {
+  background: #f5e5d1;
+  border-color: #b67736;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-action-primary:not(:disabled):hover {
+  background: #96551d;
+  border-color: #96551d;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-reject:not(:disabled):hover {
+  background: #fbe8e5;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-actions > button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none !important;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-actions > button:focus-visible {
+  outline: 2px solid #86521d;
+  outline-offset: 3px;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-actions > p {
+  flex-basis: 100%;
+}
+
+/* Tablet e smartphone */
+
+@media (max-width: 900px) {
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-fields input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-filter > label {
+    width: 100%;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-card {
+    padding: 12px;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-heading h3 {
+    font-size: 14px;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-fields {
+    gap: 10px;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-fields > label:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-actions > button {
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 360px) {
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* === CHIUSURE DA VERIFICARE: RIFINITURE === */
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-heading h3 {
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-heading p {
+  font-size: 13px;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-anomalies {
+  font-size: 13px;
+  padding: 8px 12px;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-hint {
+  font-size: 13px;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter input[type="radio"] {
+  outline: none;
+  box-shadow: none;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label:has(input:focus-visible) {
+  outline: 2px solid #86521d;
+  outline-offset: 2px;
+}
+
+/* Campi desktop */
+
+@media (min-width: 901px) {
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-fields {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 10px 12px;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-fields > label:nth-child(1),
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-fields > label:nth-child(3) {
+    grid-column: span 3;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-fields > label:nth-child(2) {
+    grid-column: span 6;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-fields > label:nth-child(n+4) {
+    grid-column: span 4;
+  }
+}
+
+/* Separazione dei gruppi di azioni */
+
+@media (min-width: 1100px) {
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-actions > .cash-action-primary:first-of-type {
+    margin-left: auto;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-actions > .cash-action-secondary
+  + .cash-action-primary {
+    margin-left: auto;
+  }
+}
+
+/* Spaziature */
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-card {
+  padding: 16px;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-card > .cash-review-actions {
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+/* Smartphone */
+
+@media (max-width: 600px) {
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-card {
+    padding: 12px;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-heading h3 {
+    font-size: 15px;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-heading p {
+    font-size: 12px;
+  }
+}\n
+
+/* === CHIUSURE: PAGINAZIONE E SCHEDE MOBILE === */
+
+.cash-closure-review-page .cash-review-list > [hidden] {
+  display: none !important;
+}
+
+.cash-closure-review-page .cash-review-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid #e4d5c2;
+}
+
+.cash-closure-review-page .cash-review-mobile-summary {
+  display: none;
+}
+
+.cash-closure-review-page .cash-review-details {
+  min-width: 0;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-details > .cash-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e5d5c3;
+}
+
+@media (max-width: 600px) {
+  .cash-closure-review-page .cash-review-pagination {
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-mobile-summary {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none !important;
+    color: #65452c;
+    text-align: left;
+    transform: none !important;
+  }
+
+  .cash-review-summary-top,
+  .cash-review-summary-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cash-review-summary-top {
+    font-size: 13px;
+  }
+
+  .cash-review-summary-top > span {
+    color: #986021;
+    font-size: 12px;
+  }
+
+  .cash-review-summary-number {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .cash-review-summary-bottom {
+    font-size: 17px;
+  }
+
+  .cash-closure-review-page
+  .cash-review-compact:not(.cash-review-expanded)
+  .cash-review-details {
+    display: none;
+  }
+
+  .cash-closure-review-page
+  .cash-review-expanded .cash-review-details {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid #e4d5c2;
+  }
+
+  .cash-closure-review-page
+  .cash-review-mobile-summary:disabled {
+    opacity: 1;
+  }
+}
+
+/* === CHIUSURE: ALLINEAMENTO FILTRI === */
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 300px));
+  align-items: stretch;
+  gap: 10px;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label {
+  width: 100% !important;
+  min-height: 44px;
+  height: 100%;
+  padding: 8px 12px;
+  white-space: normal;
+  box-sizing: border-box;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label:has(input:checked) {
+  box-shadow: none !important;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label:has(input:focus-visible) {
+  outline: 2px solid #86521d !important;
+  outline-offset: -4px;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .cash-closure-review-page
+  .cash-review-filter {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+/* === CHIUSURE: TITOLI, STATI E DOCUMENTI === */
+
+.dashboard-shell .cash-review-title-row,
+.dashboard-shell .cash-review-document-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  min-width: 0;
+}
+
+.dashboard-shell .cash-review-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.dashboard-shell .cash-review-title-row h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.dashboard-shell .cash-review-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.dashboard-shell .cash-review-status.is-pending {
+  color: #87571f;
+  background: #fff0d9;
+}
+
+.dashboard-shell .cash-review-status.is-verified {
+  color: #326344;
+  background: #e8f2e9;
+}
+
+.dashboard-shell .cash-review-document-info {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.dashboard-shell .cash-review-document-info p {
+  margin: 0 0 3px;
+  font-size: 12px;
+}
+
+.dashboard-shell .cash-review-document-info small {
+  display: block;
+  font-size: 11px;
+  color: #796b5e;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-shell .cash-review-document-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #d9c7b1;
+  border-radius: 8px;
+  color: #65452c;
+  background: transparent;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  box-sizing: border-box;
+}
+
+.dashboard-shell .cash-review-document-link:hover {
+  background: #f2e7d8;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label:has(input:checked) {
+  border-color: #b97732 !important;
+  box-shadow: none !important;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label:has(input:focus-visible) {
+  outline: 2px solid #86521d !important;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .cash-review-title-row h3 {
+    font-size: 15px;
+  }
+
+  .dashboard-shell .cash-review-document-link {
+    width: 100%;
+  }
+
+  .dashboard-shell .cash-review-document-row {
+    align-items: stretch;
+  }
+
+  .dashboard-shell .cash-review-status {
+    font-size: 11px;
+  }
+}
+
+/* === CHIUSURE: CORREZIONE INTESTAZIONE === */
+
+.dashboard-shell .cash-review-card
+.cash-review-heading {
+  position: static !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 0 !important;
+  margin: 0 0 12px !important;
+  gap: 6px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+.dashboard-shell .cash-review-card
+.cash-review-heading > div {
+  position: static !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  flex: 0 0 auto !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.dashboard-shell .cash-review-card
+.cash-review-title-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+
+.dashboard-shell .cash-review-card
+.cash-review-document-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+
+.dashboard-shell .cash-review-card
+.cash-review-document-info {
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.dashboard-shell .cash-review-card
+.cash-review-title-row h3 {
+  margin: 0 !important;
+}
+
+.dashboard-shell .cash-review-card
+.cash-review-status {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .cash-review-card
+  .cash-review-title-row {
+    flex-wrap: wrap;
+  }
+}
+
+/* === CHIUSURE: FOCUS FILTRI === */
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter > label:has(input:focus-visible) {
+  outline: 2px solid #86521d !important;
+  outline-offset: -4px !important;
+}
+
+.dashboard-shell .cash-closure-review-page
+.cash-review-filter input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* === CHIUSURE: AVVISO MESE DI COMPETENZA === */
+
+.dashboard-shell .cash-review-month-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #986021;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  margin: 8px 0 12px;
+}
+
+.dashboard-shell .cash-review-month-notice svg {
+  flex-shrink: 0;
+}
+
+.dashboard-shell .cash-review-mobile-summary
+.cash-review-month-notice {
+  margin: 3px 0;
+  font-size: 12px;
+  text-align: left;
+}
+
+.dashboard-shell .cash-review-anomalies > p {
+  margin: 0 !important;
+}
+
+.dashboard-shell .cash-review-month-dialog {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: auto !important;
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 24px;
+  border: 1px solid #dfd1b6;
+  border-radius: 14px;
+  background: #fffaf4;
+  color: #392516;
+  box-shadow: 0 12px 40px rgba(0,0,0,.2);
+}
+
+.dashboard-shell .cash-review-month-dialog::backdrop {
+  background: rgba(35,25,15,.45);
+}
+
+.cash-review-dialog-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cash-review-dialog-content h3 {
+  margin: 0;
+  font-size: 19px;
+  color: #986021;
+}
+
+.cash-review-dialog-content p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.cash-review-dialog-values {
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid #dfd1b6;
+  border-bottom: 1px solid #dfd1b6;
+}
+
+.cash-review-dialog-values > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+}
+
+.cash-review-dialog-values dt {
+  color: #796b5e;
+  font-size: 13px;
+}
+
+.cash-review-dialog-values dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.cash-review-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dashboard-shell .cash-review-dialog-actions button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.dashboard-shell .cash-review-dialog-actions
+.cash-action-primary {
+  background: #b66c28;
+  color: white;
+  border: 1px solid #b66c28;
+}
+
+.dashboard-shell .cash-review-dialog-actions
+.cash-action-secondary {
+  background: transparent;
+  color: #79502b;
+  border: 1px solid #d9c7b1;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .cash-review-month-dialog {
+    padding: 18px;
+  }
+
+  .cash-review-dialog-actions {
+    flex-direction: column-reverse;
+  }
+
+  .cash-review-dialog-actions button {
+    width: 100%;
+  }
+}
+
+/* === CHIUSURE: ALLINEAMENTO DOPO VERIFICA === */
+
+.dashboard-shell .cash-review-document-info
+.cash-review-verified-date {
+  margin: 4px 0 0 !important;
+  color: #426b53;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.dashboard-shell .cash-review-actions
+.cash-action-approved-ready {
+  margin-left: auto !important;
+}
+
+.dashboard-shell .cash-review-month-dialog
+button:focus {
+  outline: 2px solid #986021 !important;
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
+
+.dashboard-shell .cash-review-month-dialog
+button:focus-visible {
+  outline: 2px solid #986021 !important;
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .cash-review-actions
+  .cash-action-approved-ready {
+    margin-left: 0 !important;
+  }
+
+  .dashboard-shell .cash-review-document-info
+  .cash-review-verified-date {
+    font-size: 11px;
+  }
+}
+
+
+/* === CHIUSURE: ARMONIA FINESTRA CONFERMA === */
+
+.dashboard-shell .cash-review-month-dialog {
+  width: min(490px, calc(100vw - 32px));
+  padding: 26px;
+  border-radius: 16px;
+  background: #fffcf7;
+  border: 1px solid #e3d6c3;
+}
+
+.cash-review-dialog-content {
+  gap: 20px;
+}
+
+.cash-review-dialog-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #986021;
+}
+
+.cash-review-dialog-heading svg {
+  flex-shrink: 0;
+}
+
+.cash-review-dialog-heading h3 {
+  font-size: 19px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.cash-review-dialog-content > p {
+  color: #655447;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.cash-review-dialog-values {
+  padding: 10px 0;
+  border-color: #e8ddce;
+}
+
+.cash-review-dialog-values > div {
+  padding: 8px 0;
+}
+
+.cash-review-dialog-values dt,
+.cash-review-dialog-values dd {
+  font-size: 14px;
+}
+
+.cash-review-dialog-values dd {
+  font-weight: 600;
+}
+
+.cash-review-dialog-destination {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 14px;
+  border-radius: 9px;
+  background: #f8eddb;
+  color: #895820;
+  text-align: center;
+}
+
+.cash-review-dialog-destination span {
+  font-size: 12px;
+}
+
+.cash-review-dialog-destination strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.cash-review-dialog-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.dashboard-shell .cash-review-dialog-actions button {
+  width: 100%;
+  min-height: 46px;
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  box-shadow: none !important;
+}
+
+.dashboard-shell .cash-review-dialog-actions
+.cash-action-secondary {
+  background: #fffcf7;
+  border: 1px solid #d6c5af;
+  color: #79502b;
+}
+
+.dashboard-shell .cash-review-dialog-actions
+.cash-action-secondary:hover {
+  background: #f5ecdf;
+}
+
+.dashboard-shell .cash-review-dialog-actions
+button:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.dashboard-shell .cash-review-dialog-actions
+button:focus-visible {
+  outline: 2px solid #986021 !important;
+  outline-offset: -4px !important;
+}
+
+.dashboard-shell .cash-review-dialog-actions
+.cash-action-primary:focus-visible {
+  outline-color: #fffaf4 !important;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .cash-review-month-dialog {
+    padding: 20px;
+  }
+
+  .cash-review-dialog-content {
+    gap: 16px;
+  }
+
+  .cash-review-dialog-actions {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+
+  .cash-review-dialog-actions .cash-action-primary {
+    grid-row: 1;
+  }
+}
+
+
+/* === CHIUSURE: FOCUS PULSANTI UNIFORME === */
+
+.dashboard-shell .cash-review-card button:focus,
+.dashboard-shell .cash-review-month-dialog button:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.dashboard-shell .cash-review-card button:focus-visible,
+.dashboard-shell .cash-review-month-dialog button:focus-visible {
+  outline: none !important;
+  box-shadow: inset 0 0 0 2px #986021 !important;
+}
+
+.dashboard-shell .cash-review-card
+.cash-action-primary:focus-visible,
+.dashboard-shell .cash-review-month-dialog
+.cash-action-primary:focus-visible {
+  box-shadow: inset 0 0 0 2px #fffaf4 !important;
+}
+
+.dashboard-shell .cash-review-dialog-actions
+button:focus:not(:focus-visible),
+.dashboard-shell .cash-review-actions
+button:focus:not(:focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+
+/* === CHIUSURE: FOCUS INIZIALE FINESTRA === */
+
+.dashboard-shell .cash-review-dialog-heading:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+
+/* === CHIUSURE: SCARTO E RIPRISTINO === */
+
+.dashboard-shell .cash-review-discard-dialog
+.cash-review-dialog-heading {
+  color: #a13c34;
+}
+
+.dashboard-shell .cash-review-discard-dialog
+.cash-action-discard {
+  background: #a13c34 !important;
+  border-color: #a13c34 !important;
+  color: #fff !important;
+}
+
+.dashboard-shell .cash-review-discard-dialog
+.cash-action-discard:hover:not(:disabled) {
+  background: #87332d !important;
+}
+
+.dashboard-shell .cash-history-filter {
+  margin-block: 16px;
+}
+
+.dashboard-shell .cash-history-restore {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .cash-history-restore button {
+    width: 100%;
+  }
+}
+
+/* === CHIUSURE: POSIZIONE ANNULLA VERIFICA === */
+
+@media (min-width: 601px) {
+  .dashboard-shell .cash-review-actions
+  .cash-action-unverify {
+    margin-left: auto;
+  }
+
+  .dashboard-shell .cash-review-actions
+  .cash-action-unverify + .cash-action-approved-ready {
+    margin-left: 0;
+  }
+}
+
+/* Allineamento azioni dopo la verifica */
+@media (min-width: 601px) {
+  .dashboard-shell .cash-review-actions
+  .cash-action-unverify {
+    margin-left: auto !important;
+  }
+
+  .dashboard-shell .cash-review-actions
+  .cash-action-unverify ~ .cash-action-approved-ready {
+    margin-left: 0 !important;
+  }
+}
+
+
+/* === CHIUSURE: CARICAMENTO STABILE === */
+
+.cash-review-card .cash-action-label {
+  position: relative;
+  display: inline-block;
+}
+
+.cash-review-card .cash-action-label.is-processing {
+  color: transparent;
+}
+
+.cash-review-card .cash-action-label.is-processing::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #b98b59;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: cash-action-spin .7s linear infinite;
+}
+
+@keyframes cash-action-spin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cash-review-card .cash-action-label.is-processing::after {
+    animation: none;
+  }
+}
+
+
+/* === CHIUSURE: NESSUN LAMPEGGIAMENTO === */
+
+.cash-review-card .cash-action-label.is-processing {
+    color: inherit !important;
+}
+
+.cash-review-card .cash-action-label.is-processing::after {
+    display: none !important;
+}
+
+.cash-review-card button {
+    transition: none !important;
+    animation: none !important;
+}
+
+
+/* === CHIUSURE: STABILITA VISIVA VERIFICA === */
+
+.cash-review-card[data-verification-busy="true"]
+.cash-review-fields:disabled {
+    opacity: 1 !important;
+}
+
+.cash-review-card[data-verification-busy="true"]
+.cash-review-fields input:disabled {
+    opacity: 1 !important;
+    color: inherit;
+    -webkit-text-fill-color: currentColor;
+}
+
+.cash-review-card[data-verification-busy="true"]
+input[type="date"]::-webkit-calendar-picker-indicator {
+    opacity: 1 !important;
+}
+
+.cash-review-card[data-verification-busy="true"]
+.cash-review-actions > button:first-child:disabled {
+    opacity: 1 !important;
+    filter: none !important;
+}
+
+
+/* === CHIUSURE: STABILITA PULSANTE SCARTA === */
+
+.cash-review-card[data-verification-busy="true"]
+.cash-review-actions > .cash-review-reject:disabled {
+    opacity: 1 !important;
+    filter: none !important;
+    transition: none !important;
+    animation: none !important;
+}
+
+
+/* === CHIUSURE: LAYOUT RESPONSIVE AZIONI === */
+
+@media (max-width: 1180px) {
+
+    .cash-closure-review-page .cash-review-filter {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .cash-closure-review-page .cash-review-filter > label {
+        width: 100%;
+        max-width: none;
+        box-sizing: border-box;
+        min-width: 0;
+    }
+
+    .cash-review-card .cash-review-actions {
+        display: grid !important;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 8px;
+        align-items: stretch;
+        width: 100%;
+    }
+
+    .cash-review-card .cash-review-actions > button {
+        grid-column: span 2;
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+        margin: 0 !important;
+        white-space: normal;
+    }
+
+    .cash-review-card .cash-review-actions >
+    button.cash-action-secondary:not(.cash-action-unverify) {
+        grid-column: span 3;
+    }
+
+    .cash-review-card .cash-review-actions >
+    button.cash-action-unverify {
+        grid-column: span 2;
+        margin: 0 !important;
+    }
+
+    .cash-review-card .cash-review-actions > p {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 600px) {
+
+    .cash-closure-review-page .cash-review-filter {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cash-review-card .cash-review-actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cash-review-card .cash-review-actions > button {
+        grid-column: span 1;
+    }
+
+    .cash-review-card .cash-review-actions >
+    button.cash-action-secondary:not(.cash-action-unverify) {
+        grid-column: span 1;
+    }
+
+    .cash-review-card .cash-review-actions >
+    button.cash-action-unverify {
+        grid-column: span 1;
+    }
+
+    .cash-review-card .cash-review-actions >
+    button.cash-review-reject {
+        grid-column: 1 / -1;
+    }
+}
+
+
+/* === CHIUSURE: RIFINITURE TABLET E SMARTPHONE === */
+
+@media (max-width: 1180px) {
+
+    .cash-closure-review-page .cash-review-filter {
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0;
+        margin-inline: 0;
+        justify-items: stretch;
+        align-self: stretch;
+    }
+
+    .cash-closure-review-page .cash-review-filter > label {
+        width: 100% !important;
+        max-width: none !important;
+        justify-self: stretch;
+    }
+}
+
+@media (max-width: 600px) {
+
+    .cash-review-card .cash-review-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .cash-review-card .cash-review-fields > label:nth-child(1),
+    .cash-review-card .cash-review-fields > label:nth-child(2) {
+        grid-column: 1 / -1 !important;
+    }
+
+    .cash-review-card .cash-review-fields input {
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    .cash-review-card .cash-review-fields input[type="date"] {
+        width: 100% !important;
+        max-width: none !important;
+    }
+
+    /* Il riepilogo mantiene data e stato:
+       non ripeterli nei dettagli espansi. */
+
+    .cash-review-card.cash-review-compact.cash-review-expanded
+    .cash-review-heading {
+        display: none !important;
+    }
+
+    .cash-review-card.cash-review-compact.cash-review-expanded
+    .cash-review-month-notice {
+        display: none !important;
+    }
+
+    .cash-review-card.cash-review-compact > button {
+        width: 100%;
+        min-height: 44px;
+        text-align: left;
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 8px;
+    }
+
+    .cash-review-card.cash-review-compact > button:focus:not(:focus-visible) {
+        outline: none !important;
+    }
+
+    .cash-review-card.cash-review-compact > button:focus-visible {
+        outline: 2px solid #b97832;
+        outline-offset: -2px;
+    }
+
+    .cash-review-card.cash-review-compact > button svg {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+    }
+}
+
+
+/* === CHIUSURE: RIEPILOGO MOBILE DEFINITIVO === */
+
+@media (max-width: 600px) {
+
+    .cash-review-mobile-summary {
+        padding: 10px !important;
+        opacity: 1 !important;
+    }
+
+    .cash-review-summary-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .cash-review-summary-top > strong {
+        font-size: 14px;
+    }
+
+    .cash-review-summary-number {
+        font-size: 13px;
+        overflow-wrap: anywhere;
+    }
+
+    .cash-review-summary-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .cash-review-summary-bottom > strong {
+        font-size: 17px;
+        font-weight: 700;
+    }
+
+    .cash-review-summary-chevron {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+    }
+
+    .cash-review-expanded .cash-review-summary-chevron {
+        transform: rotate(180deg);
+    }
+
+    /* Ripristina i riferimenti al documento originale. */
+
+    .cash-review-card.cash-review-compact.cash-review-expanded
+    .cash-review-heading {
+        display: block !important;
+    }
+
+    .cash-review-card.cash-review-compact.cash-review-expanded
+    .cash-review-title-row {
+        display: none !important;
+    }
+
+    .cash-review-card.cash-review-compact.cash-review-expanded
+    .cash-review-details .cash-review-month-notice {
+        display: none !important;
+    }
+
+    .cash-review-card.cash-review-compact.cash-review-expanded
+    .cash-review-mobile-summary .cash-review-month-notice {
+        display: flex !important;
+    }
+}
+
+
+/* === CHIUSURE: TITOLO MOBILE UNIFORME === */
+
+@media (max-width: 600px) {
+    .cash-review-mobile-summary .cash-review-summary-top {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .cash-review-mobile-summary .cash-review-summary-top > strong {
+        width: 100%;
+        font-size: 15px;
+        line-height: 1.4;
+    }
+
+    .cash-review-mobile-summary .cash-review-status {
+        margin-left: auto;
+    }
+}
+
+
+/* === LAYOUT GENERALE: SCORRIMENTO RESPONSIVE === */
+
+html:has(.dashboard-shell),
+body:has(.dashboard-shell),
+#root:has(.dashboard-shell) {
+    height: auto;
+    min-height: 100%;
+    max-height: none;
+    overflow: visible;
+}
+
+.dashboard-shell {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: auto !important;
+    min-height: 100dvh;
+    max-height: none !important;
+    overflow: visible !important;
+}
+
+.dashboard-shell .main,
+.dashboard-shell .main-content {
+    box-sizing: border-box;
+    min-width: 0;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+}
+
+@media (min-width: 901px) {
+    .dashboard-shell {
+        --layout-sidebar-width: 230px;
+        display: grid !important;
+        grid-template-columns:
+            var(--layout-sidebar-width) minmax(0, 1fr);
+        align-items: start;
+    }
+
+    .dashboard-shell > .sidebar {
+        position: sticky !important;
+        top: 0;
+        width: 100% !important;
+        height: 100dvh;
+        box-sizing: border-box;
+        grid-column: 1;
+    }
+
+    .dashboard-shell > :is(.main, .main-content, main) {
+        grid-column: 2;
+        width: 100% !important;
+        min-width: 0;
+        margin-left: 0 !important;
+    }
+}
+
+@media (max-width: 900px) {
+    .dashboard-shell {
+        display: flex !important;
+        flex-direction: column;
+    }
+
+    .dashboard-shell > .sidebar {
+        position: relative !important;
+        width: 100% !important;
+        height: auto;
+        flex-shrink: 0;
+    }
+
+    .dashboard-shell > :is(.main, .main-content, main) {
+        width: 100% !important;
+        margin-left: 0 !important;
+        min-width: 0;
+        flex: 1 0 auto;
+    }
+}
+
+.dashboard-shell .upload-history-table,
+.dashboard-shell .invoice-modern-table-card,
+.dashboard-shell .cash-review-comparison-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.dashboard-shell .cash-closure-review-page,
+.dashboard-shell .cash-closure-history-page,
+.dashboard-shell .upload-section,
+.dashboard-shell .upload-history-card {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+
+
+/* === STORICO CHIUSURE: LAYOUT UNIFICATO === */
+
+.dashboard-shell .cash-closure-history-page {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.dashboard-shell .cash-closure-history-page .upload-history-card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  min-width: 0;
+}
+
+.dashboard-shell .cash-closure-history-page .cash-history-filter {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 300px));
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  margin: 16px 0;
+  min-width: 0;
+}
+
+.dashboard-shell .cash-history-filter > label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #dfcbb5;
+  border-radius: 9px;
+  font-size: 14px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.dashboard-shell .cash-history-filter > label:has(input:checked) {
+  background: #c98235;
+  border-color: #b97732;
+  color: #211408;
+  box-shadow: none !important;
+}
+
+.dashboard-shell .cash-history-filter input {
+  accent-color: #86521d;
+  outline: none !important;
+  box-shadow: none !important;
+  flex-shrink: 0;
+}
+
+.dashboard-shell .cash-history-filter > label:has(input:focus-visible) {
+  outline: 2px solid #86521d !important;
+  outline-offset: -4px;
+}
+
+.dashboard-shell .cash-history-description {
+  color: #806b55;
+  font-size: 13px;
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+
+.dashboard-shell .cash-closure-history-page .cash-history-list {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.dashboard-shell .cash-closure-history-page .cash-history-item {
+  display: block;
+  background: #fcf8f2;
+  border: 1px solid #e5d4bf;
+  border-radius: 12px;
+  box-shadow: none;
+  padding: 16px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.dashboard-shell .cash-history-item > .cash-history-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.dashboard-shell .cash-history-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dashboard-shell .cash-history-heading h2 {
+  margin: 0;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  color: #65452c;
+  line-height: 1.4;
+}
+
+.dashboard-shell .cash-history-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #eee8df;
+  color: #75614e;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dashboard-shell .is-approved .cash-history-status {
+  background: #e5f2eb;
+  color: #24734e;
+}
+
+.dashboard-shell .is-annulled .cash-history-status {
+  background: #f7e6e3;
+  color: #984343;
+}
+
+.dashboard-shell .is-rejected .cash-history-status {
+  background: #eee8df;
+  color: #75614e;
+}
+
+.dashboard-shell .cash-history-number {
+  font-size: 12px;
+  color: #806b55;
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-shell .cash-history-amounts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.dashboard-shell .cash-history-amounts > p {
+  margin: 0;
+  padding: 12px 8px;
+  background: #f3ece2;
+  color: #65452c;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-shell .cash-history-amounts > p > strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+
+.dashboard-shell .is-approved .cash-history-amounts > p:first-child {
+  background: #e5f2eb;
+  color: #24734e;
+}
+
+.dashboard-shell .cash-history-restore,
+.dashboard-shell .cash-history-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+
+.dashboard-shell .cash-history-restore button,
+.dashboard-shell .cash-history-pagination button {
+  color: #65452c !important;
+  background: #fff;
+  border: 1px solid #d5bea5;
+  border-radius: 8px;
+  padding: 10px 16px;
+  min-height: 44px;
+}
+
+.dashboard-shell .cash-history-actions > button {
+  color: #984343;
+  border: 1px solid #cfa8a1;
+  background: #fff;
+  min-height: 44px;
+}
+
+.dashboard-shell .cash-history-annul-form {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 14px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #e5d4bf;
+  border-radius: 9px;
+}
+
+.dashboard-shell .cash-history-annul-form textarea {
+  display: block;
+  width: 100%;
+  min-height: 90px;
+  box-sizing: border-box;
+  margin-top: 8px;
+  font-size: 16px;
+  resize: vertical;
+}
+
+.dashboard-shell .cash-history-annul-form button {
+  width: 100%;
+  min-height: 44px;
+}
+
+.dashboard-shell .cash-history-annul-form button:first-of-type {
+  background: #984343;
+  color: white;
+  border-color: #984343;
+}
+
+.dashboard-shell .cash-history-annul-form button:disabled,
+.dashboard-shell .cash-history-pagination button:disabled,
+.dashboard-shell .cash-history-restore button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.dashboard-shell .cash-history-reason {
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-shell .cash-history-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 0;
+  font-size: 13px;
+}
+
+.dashboard-shell .cash-history-item > .cash-history-mobile-summary {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .cash-closure-history-page .cash-history-filter {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .dashboard-shell .cash-closure-history-page .cash-history-item {
+    padding: 14px;
+  }
+
+  .dashboard-shell .cash-history-item > .cash-history-mobile-summary {
+    display: grid;
+    gap: 12px;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    color: #65452c;
+    text-align: left;
+  }
+
+  .dashboard-shell .cash-history-mobile-summary:focus-visible {
+    outline: 2px solid #86521d;
+    outline-offset: 3px;
+  }
+
+  .dashboard-shell .cash-history-summary-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 17px;
+  }
+
+  .dashboard-shell .cash-history-item:not(.is-expanded)
+  > .cash-history-details {
+    display: none;
+  }
+
+  .dashboard-shell .cash-history-item.is-expanded
+  > .cash-history-details {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid #e5d4bf;
+  }
+
+  .dashboard-shell .cash-history-heading .cash-history-title-row {
+    display: none;
+  }
+
+  .dashboard-shell .cash-history-amounts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-shell .cash-history-amounts > p:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard-shell .cash-history-restore button,
+  .dashboard-shell .cash-history-actions > button {
+    width: 100%;
+  }
+
+  .dashboard-shell .cash-history-pagination {
+    justify-content: center;
+  }
+}
+
+
+/* === STORICO: RIFINITURE GRAFICHE === */
+
+.dashboard-shell .cash-history-heading h2 {
+    color: #352315;
+    font-size: 16px !important;
+    font-weight: 600 !important;
+}
+
+.dashboard-shell .cash-history-heading .cash-history-number {
+    font-size: 12px !important;
+    font-weight: 400 !important;
+    color: #806b55 !important;
+    line-height: 1.5;
+}
+
+.dashboard-shell .is-rejected .cash-history-status {
+    background: #f7e6e3;
+    color: #984343;
+}
+
+.dashboard-shell .cash-history-restore-dialog {
+    width: min(490px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 26px;
+    background: #fffcf7;
+    border: 1px solid #e5d4bf;
+    border-radius: 14px;
+    color: #65452c;
+}
+
+.cash-history-restore-dialog::backdrop {
+    background: rgba(30, 20, 10, .45);
+}
+
+.cash-history-restore-dialog h3 {
+    margin: 0 0 14px;
+    font-size: 18px;
+    color: #986021;
+}
+
+.cash-history-restore-dialog h3:focus {
+    outline: none;
+}
+
+.cash-history-restore-dialog p {
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.cash-history-restore-dialog dl {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+    padding: 16px 0;
+    border-top: 1px solid #e5d4bf;
+    border-bottom: 1px solid #e5d4bf;
+    font-size: 14px;
+}
+
+.cash-history-restore-dialog dd {
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+}
+
+.cash-history-dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.cash-history-dialog-actions button {
+    min-height: 44px;
+    border-radius: 8px;
+    border: 1px solid #d5bea5;
+    background: #fff;
+    color: #65452c;
+    padding: 10px;
+}
+
+.cash-history-dialog-actions button:last-child {
+    background: #b97832;
+    border-color: #b97832;
+    color: #fff;
+}
+
+.cash-history-dialog-actions button:focus-visible {
+    outline: 2px solid #65452c;
+    outline-offset: -4px;
+}
+
+@media (min-width: 601px) and (max-width: 1180px) {
+    .dashboard-shell .cash-closure-history-page .cash-history-filter,
+    .dashboard-shell .cash-closure-review-page .cash-review-filter {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        width: 100% !important;
+        max-width: none !important;
+    }
+}
+
+@media (max-width: 600px) {
+    .dashboard-shell .cash-history-restore-dialog {
+        padding: 20px;
+    }
+
+    .cash-history-dialog-actions {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dashboard-shell .cash-history-mobile-summary
+    .cash-history-title-row > strong {
+        width: 100%;
+        font-size: 15px;
+        line-height: 1.4;
+    }
+
+    .dashboard-shell .cash-history-mobile-summary
+    .cash-history-status {
+        margin-left: auto;
+    }
+}
+
+/* === STORICO: FOCUS FILTRI === */
+
+.dashboard-shell .cash-history-filter > label:has(input:checked) {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+.dashboard-shell .cash-history-filter > label:has(input:focus-visible) {
+    outline: none !important;
+    box-shadow: inset 0 0 0 2px #86521d !important;
+}
+
+.dashboard-shell .cash-history-filter > label:has(input:checked:focus-visible) {
+    box-shadow: none !important;
+}
+
+.dashboard-shell .cash-history-filter > label:has(input:checked:focus-visible) input {
+    outline: 2px solid #65452c !important;
+    outline-offset: 2px;
+}
+
+/* === STORICO: RIFINITURA CONFERMA RIPRISTINO === */
+
+.dashboard-shell .cash-history-restore-dialog > p {
+    font-weight: 400 !important;
+    color: #65452c;
+    line-height: 1.6;
+}
+
+.dashboard-shell .cash-history-restore-dialog
+.cash-history-dialog-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.dashboard-shell .cash-history-dialog-actions > button {
+    width: 100% !important;
+    min-height: 44px;
+    margin: 0 !important;
+    justify-self: stretch;
+    box-sizing: border-box;
+    font-weight: 500;
+}
+
+@media (max-width: 600px) {
+    .dashboard-shell .cash-history-restore-dialog
+    .cash-history-dialog-actions {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+
+/* === CHIUSURE: FOCUS FILTRI UNIFICATO === */
+
+.dashboard-shell .cash-review-filter > label,
+.dashboard-shell .cash-review-filter > label:has(input:checked),
+.dashboard-shell .cash-review-filter > label:has(input:focus-visible) {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+.dashboard-shell .cash-review-filter > label
+input:focus-visible {
+    outline: 2px solid #65452c !important;
+    outline-offset: 2px;
+}
+
+.dashboard-shell .cash-history-document {
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+}
+
+.dashboard-shell .cash-history-document
+.cash-review-document-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+    color: #986021;
+}
+
+@media (max-width: 600px) {
+    .dashboard-shell .cash-history-document {
+        justify-content: flex-start;
+    }
+}

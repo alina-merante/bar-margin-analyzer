@@ -189,7 +189,7 @@ function DocumentPreview({ document }) {
 
   const documentType = (document.document_type || "").toUpperCase();
   const fileUrl = file.urls[0];
-  
+
   // Split preview URLs solo se esiste e non è vuota
   const previewUrls = preview.urls;
 
@@ -214,10 +214,10 @@ function DocumentPreview({ document }) {
   if (["PNG", "JPG", "JPEG", "WEBP"].includes(documentType)) {
     // Usa preview_url se disponibile, altrimenti file_url
     const imagesToShow = previewUrls.length > 0 ? previewUrls : (fileUrl ? [fileUrl] : []);
-    
+
     if (imagesToShow.length > 0) {
       // Se TUTTE le immagini hanno errore, mostra fallback
-      const allImagesHaveErrors = imagesToShow.length > 0 && 
+      const allImagesHaveErrors = imagesToShow.length > 0 &&
                                   imagesToShow.every(url => imageErrors.has(url));
 
       if (allImagesHaveErrors) {
@@ -265,7 +265,7 @@ function DocumentPreview({ document }) {
   if (documentType === "PDF") {
     if (previewUrls.length > 0) {
       // Se TUTTE le immagini PDF hanno errore
-      const allImagesHaveErrors = previewUrls.length > 0 && 
+      const allImagesHaveErrors = previewUrls.length > 0 &&
                                   previewUrls.every(url => imageErrors.has(url));
 
       if (allImagesHaveErrors) {
@@ -380,17 +380,52 @@ export function CashClosureReprocessComparison({ preview, busy, onConfirm, onCan
   );
 }
 
+function CashReviewAmountInput({ value, onChange }) {
+  const [editing, setEditing] = useState(false);
+
+  const numericValue = Number(value);
+
+  const displayValue =
+    value === "" || value == null
+      ? ""
+      : Number.isFinite(numericValue)
+        ? numericValue.toLocaleString("it-IT", {
+            useGrouping: "always",
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })
+        : String(value);
+
+  return (
+    <input
+      type={editing ? "number" : "text"}
+      inputMode="decimal"
+      min="0"
+      step="0.01"
+      value={editing ? (value ?? "") : displayValue}
+      onFocus={() => setEditing(true)}
+      onBlur={() => setEditing(false)}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
 export function CashClosureReviewCard({
   review,
   onCorrect,
   onVerify,
+  onUnverify,
   onApprove,
   onReject,
   onReprocess,
+  compactMobile = false,
+  selectedMonth,
 }) {
   const [form, setForm] = useState(() => createCashClosureReviewForm(review));
   const [baseline, setBaseline] = useState(review);
   const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState("");
+  const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(null);
   const [message, setMessage] = useState("");
@@ -405,6 +440,67 @@ export function CashClosureReviewCard({
     }
   }, [review, changedExternally, hasChanges, preview, busy]);
   const warnings = cashClosureWarnings(review);
+
+  const closureDate = form.date
+    ? new Date(`${form.date.slice(0, 10)}T12:00:00`)
+    : null;
+
+  const closureMonth = form.date?.slice(0, 7);
+
+  const differentMonth = Boolean(
+    selectedMonth &&
+    closureMonth &&
+    closureDate &&
+    !Number.isNaN(closureDate.getTime()) &&
+    closureMonth !== selectedMonth
+  );
+
+  function formatReviewMonth(value) {
+    const date = new Date(`${value}-01T12:00:00`);
+    return Number.isNaN(date.getTime())
+      ? value
+      : date.toLocaleDateString("it-IT", {
+          month: "long",
+          year: "numeric",
+        });
+  }
+
+  const closureMonthLabel = closureMonth
+    ? formatReviewMonth(closureMonth)
+    : "";
+
+  const selectedMonthLabel = selectedMonth
+    ? formatReviewMonth(selectedMonth)
+    : "";
+
+  const approvalDisabled =
+    busy ||
+    !review.verification ||
+    !review.can_approve ||
+    changedExternally ||
+    !!preview ||
+    hasChanges ||
+    !form.date ||
+    !form.closure_number.trim() ||
+    form.total_amount === "" ||
+    validateCashClosurePayments(
+      form.total_amount,
+      form.cash_amount,
+      form.card_amount
+    ).exceedsTotal;
+
+  const closureTitle =
+    closureDate && !Number.isNaN(closureDate.getTime())
+      ? `Chiusura del ${closureDate.toLocaleDateString("it-IT", {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        })}`
+      : "Chiusura senza data";
+
+  const closureStatus = review.verification
+    ? "Verificata · Da approvare"
+    : "Da verificare";
   const paymentValidation = validateCashClosurePayments(
     form.total_amount,
     form.cash_amount,
@@ -413,7 +509,43 @@ export function CashClosureReviewCard({
   const original = useProtectedFiles([review.document.file_url]);
   const previewUrl = original.urls[0];
 
+  function requestApproval(event) {
+    if (approvalDisabled) return;
+
+    if (!differentMonth) {
+      submit("approve");
+      return;
+    }
+
+    const dialog = event.currentTarget
+      .closest(".cash-review-card")
+      ?.querySelector(".cash-review-month-dialog");
+
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      dialog.querySelector(".cash-review-dialog-heading")
+        ?.focus({ preventScroll: true });
+    }
+  }
+
+  function requestDiscard(event) {
+    if (busy || preview || changedExternally ||
+        hasChanges || !review.can_approve) return;
+
+    const dialog = event.currentTarget
+      .closest(".cash-review-card")
+      ?.querySelector(".cash-review-discard-dialog");
+
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      dialog.querySelector(".cash-review-dialog-heading")
+        ?.focus({ preventScroll: true });
+    }
+  }
+
   async function submit(action) {
+    if (busy) return;
+    setBusyAction(action);
     setBusy(true);
     setError("");
     setMessage("");
@@ -422,12 +554,16 @@ export function CashClosureReviewCard({
         const result = await onCorrect(review.id, corrections);
         setBaseline(result);
         setForm(createCashClosureReviewForm(result));
-        setMessage("Correzioni salvate. La chiusura rimane in attesa di approvazione.");
+        setMessage("");
       } else if (action === "verify") {
         const result = await onVerify(review.id);
         setBaseline(result);
         setForm(createCashClosureReviewForm(result));
-        setMessage("Verifica completata. La chiusura può essere approvata.");
+        setMessage("");
+      } else if (action === "unverify") {
+        const result = await onUnverify(review.id);
+        setBaseline(result);
+        setForm(createCashClosureReviewForm(result));
       } else if (action === "approve") {
         await onApprove(review.id);
       } else {
@@ -439,15 +575,19 @@ export function CashClosureReviewCard({
         : requestError.message || "Operazione non riuscita.");
     } finally {
       setBusy(false);
+      setBusyAction("");
     }
   }
 
   function updateField(field, value) {
+    if (busy) return;
     setPreview(null);
     setForm((current) => ({ ...current, [field]: value }));
   }
 
   async function reprocess(confirm = false) {
+    if (busy) return;
+    setBusyAction(confirm ? "reprocess-confirm" : "reprocess");
     setBusy(true);
     setError("");
     setMessage("");
@@ -457,7 +597,7 @@ export function CashClosureReviewCard({
         setBaseline(result);
         setForm(createCashClosureReviewForm(result));
         setPreview(null);
-        setMessage("Rielaborazione completata. Verifica i dati prima dell'approvazione.");
+        setMessage("");
       } else {
         setPreview(result);
       }
@@ -468,28 +608,148 @@ export function CashClosureReviewCard({
         : requestError.message || "Rielaborazione non riuscita.");
     } finally {
       setBusy(false);
+      setBusyAction("");
     }
   }
 
   return (
-    <article className="cash-review-card">
+    <article
+      data-verification-busy={
+        busyAction === "verify" || busyAction === "unverify"
+          ? "true" : undefined
+      }
+      className={`cash-review-card${
+      compactMobile ? " cash-review-compact" : ""
+    }${
+      expanded || hasChanges || busy || preview || error || message
+        ? " cash-review-expanded" : ""
+    }`}>
+      {compactMobile && (
+        <button
+          type="button"
+          className="cash-review-mobile-summary"
+          aria-expanded={Boolean(
+            expanded || hasChanges || busy || preview || error || message
+          )}
+          disabled={Boolean(
+            hasChanges || busy || preview || error || message
+          )}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          <span className="cash-review-summary-top">
+            <strong>
+              {closureTitle}
+            </strong>
+            <span className={`cash-review-status ${
+              review.verification ? "is-verified" : "is-pending"
+            }`}>
+              {closureStatus}
+            </span>
+          </span>
+
+          {differentMonth && (
+            <span className="cash-review-month-notice">
+              Sarà contabilizzata a {closureMonthLabel}
+            </span>
+          )}
+
+          <span className="cash-review-summary-bottom">
+            <strong>
+              {form.total_amount === ""
+                ? "Importo non noto"
+                : new Intl.NumberFormat("it-IT", {
+                    style: "currency",
+                    currency: "EUR",
+                    useGrouping: "always",
+                  }).format(Number(form.total_amount))}
+            </strong>
+
+            <svg
+              className="cash-review-summary-chevron"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+          </span>
+        </button>
+      )}
+
+      <div className="cash-review-details">
       <header className="cash-review-heading">
-        <div>
-          <h3>{review.document.original_filename}</h3>
-          <p>Caricata il {new Date(review.created_at).toLocaleString("it-IT")}</p>
+        <div className="cash-review-title-row">
+          <h3>{closureTitle}</h3>
+          <span className={`cash-review-status ${
+            review.verification ? "is-verified" : "is-pending"
+          }`}>
+            {closureStatus}
+          </span>
         </div>
-        {previewUrl && <a href={previewUrl} target="_blank" rel="noreferrer">
-          Apri documento originale
-        </a>}
-        {original.error && <p role="alert">{original.error}</p>}
+
+        <div className="cash-review-document-row">
+          <div className="cash-review-document-info">
+            <p>Caricata il {new Date(review.created_at).toLocaleString("it-IT")}</p>
+          </div>
+
+          {previewUrl && (
+            <a className="cash-review-document-link"
+               href={previewUrl}
+               target="_blank"
+               rel="noreferrer">
+              <svg width="17" height="17" viewBox="0 0 24 24"
+                   fill="none" stroke="currentColor"
+                   strokeWidth="1.7" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              Visualizza documento
+            </a>
+          )}
+        </div>
+
+        {original.error && (
+          <p role="alert">Documento originale non disponibile.</p>
+        )}
       </header>
+
+      {differentMonth && (
+        <div className="cash-review-month-notice" role="status">
+          <svg width="18" height="18" viewBox="0 0 24 24"
+               fill="none" stroke="currentColor"
+               strokeWidth="1.7" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="16" rx="2"/>
+            <path d="M16 3v4M8 3v4M3 10h18"/>
+            <path d="M12 13v4m0 2h.01"/>
+          </svg>
+          <span>
+            Questa chiusura sarà contabilizzata nel mese di {closureMonthLabel}.
+          </span>
+        </div>
+      )}
 
       {warnings.length > 0 ? (
         <div className="cash-review-anomalies">
-          <strong>Campi da controllare</strong>
-          <ul>
-            {warnings.map((warning) => <li key={warning}>{warning}</li>)}
-          </ul>
+          {warnings.length === 1 &&
+           warnings[0] === "Confronta i dati inseriti automaticamente con il documento originale." ? (
+            <p>Verifica che i dati corrispondano al documento originale.</p>
+          ) : (
+            <ul>
+              {warnings.map((warning) => (
+                <li key={warning}>
+                  {warning === "Confronta i dati inseriti automaticamente con il documento originale."
+                    ? "Verifica che i dati corrispondano al documento originale."
+                    : warning}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       ) : null}
       {review.receipts_total != null ? (
@@ -500,19 +760,25 @@ export function CashClosureReviewCard({
         <div className="cash-review-anomalies" role="status">
           <strong>Dati della chiusura incompleti</strong>
           <p>
-            Controlla il documento originale e completa data, numero della chiusura
-            e totale complessivo prima dell'approvazione.
-            Un campo vuoto non equivale a 0,00 €.
-            Non ricavare automaticamente il totale dagli scontrini.
+            Per procedere, completa la data, il numero della chiusura
+            e il totale riportato sul documento originale.
           </p>
         </div>
       ) : null}
 
-      <fieldset className="cash-review-fields" disabled={busy || !!preview || !review.can_edit}>
+      <fieldset className="cash-review-fields" disabled={
+        (busy && busyAction !== "verify" && busyAction !== "unverify")
+        || !!preview || !review.can_edit
+      }>
         <label>
           Data
           <input
             type="date"
+            readOnly={
+              busy &&
+              busyAction !== "verify" &&
+              busyAction !== "unverify"
+            }
             value={form.date}
             onChange={(event) => updateField("date", event.target.value)}
           />
@@ -522,36 +788,6 @@ export function CashClosureReviewCard({
           <input
             value={form.closure_number}
             onChange={(event) => updateField("closure_number", event.target.value)}
-          />
-        </label>
-        <label>
-          Totale
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={form.total_amount}
-            onChange={(event) => updateField("total_amount", event.target.value)}
-          />
-        </label>
-        <label>
-          Contanti
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={form.cash_amount}
-            onChange={(event) => updateField("cash_amount", event.target.value)}
-          />
-        </label>
-        <label>
-          POS
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={form.card_amount}
-            onChange={(event) => updateField("card_amount", event.target.value)}
           />
         </label>
         <label>
@@ -565,21 +801,40 @@ export function CashClosureReviewCard({
             onChange={(event) => updateField("receipts_count", event.target.value)}
           />
         </label>
+        <label>
+          Totale (€)
+          <CashReviewAmountInput
+            value={form.total_amount}
+            onChange={(value) => updateField("total_amount", value)}
+          />
+        </label>
+        <label>
+          Contanti (€)
+          <CashReviewAmountInput
+            value={form.cash_amount}
+            onChange={(value) => updateField("cash_amount", value)}
+          />
+        </label>
+        <label>
+          POS (€)
+          <CashReviewAmountInput
+            value={form.card_amount}
+            onChange={(value) => updateField("card_amount", value)}
+          />
+        </label>
       </fieldset>
-      <p className="cash-review-hint">
-        Un campo vuoto significa importo non noto; inserisci 0,00 solo se il documento riporta zero.
-      </p>
+
       {paymentValidation.exceedsTotal ? (
         <p className="cash-review-error" role="alert">
           La somma di contanti e POS supera il totale della chiusura. Correggi gli importi prima di approvare.
         </p>
       ) : paymentValidation.incomplete && form.total_amount !== "" ? (
         <div className="cash-review-anomalies" role="status">
-          Ripartizione incompleta: uno o più importi non sono noti e non vengono considerati pari a zero.
+          Controlla gli importi dei contanti e dei pagamenti POS sul documento.
         </div>
       ) : paymentValidation.unallocatedCents !== null ? (
         <div className="cash-review-anomalies" role="status">
-          Importo non attribuito:{" "}
+          Differenza tra il totale e i pagamenti indicati:{" "}
           {new Intl.NumberFormat("it-IT", {
             style: "currency",
             currency: "EUR",
@@ -588,7 +843,7 @@ export function CashClosureReviewCard({
       ) : null}
       {error ? <p className="cash-review-error" role="alert">{error}</p> : null}
       {message ? <p role="status">{message}</p> : null}
-      {busy ? <p role="status">Operazione in corso, attendi...</p> : null}
+
       {changedExternally && (hasChanges || preview) && !busy ? (
         <p className="cash-review-error" role="alert">
           La scheda è stata aggiornata. Annulla le modifiche o il confronto e verifica i nuovi dati prima di continuare.
@@ -607,20 +862,20 @@ export function CashClosureReviewCard({
           <button type="button" disabled={busy} onClick={() => setPreview(null)}>Annulla confronto</button>
         </div>
       ) : null}
-      {hasChanges ? <p className="cash-review-hint">Salva o annulla le modifiche prima di rielaborare l'OCR.</p> : null}
+      {hasChanges ? <p className="cash-review-hint">Salva o annulla le modifiche prima di rileggere il documento.</p> : null}
       <div className="cash-review-actions">
         {review.can_edit ? (
-          <button type="button" disabled={busy || hasChanges || !!preview || changedExternally} onClick={() => reprocess()}>
-            Rielabora OCR
+          <button className="cash-action-secondary" type="button" disabled={busy || hasChanges || !!preview || changedExternally} onClick={() => reprocess()}>
+            <span className={`cash-action-label${busyAction.startsWith("reprocess") ? " is-processing" : ""}`}>Rileggi documento</span>
           </button>
         ) : null}
         {review.can_edit ? (
-          <button
+          <button className="cash-action-secondary"
             type="button"
             disabled={busy || !!preview || !hasChanges || changedExternally}
             onClick={() => submit("correct")}
           >
-            Salva correzioni
+            <span className={`cash-action-label${busyAction === "correct" ? " is-processing" : ""}`}>Salva modifiche</span>
           </button>
         ) : null}
         {hasChanges ? (
@@ -631,13 +886,9 @@ export function CashClosureReviewCard({
             Annulla modifiche
           </button>
         ) : null}
-        {review.verification ? (
-          <p className="cash-review-hint">
-            Verificata il {new Date(review.verification.verified_at).toLocaleString("it-IT")}
-          </p>
-        ) : null}
+
         {review.can_verify && !review.verification ? (
-          <button
+          <button className="cash-action-primary"
             type="button"
             disabled={
               busy ||
@@ -649,10 +900,22 @@ export function CashClosureReviewCard({
             }
             onClick={() => submit("verify")}
           >
-            Verifica completata
+            <span className={`cash-action-label${busyAction === "verify" ? " is-processing" : ""}`}>Conferma dati</span>
           </button>
         ) : null}
-        <button
+        {review.can_verify && review.verification && onUnverify && (
+          <button
+            className="cash-action-secondary cash-action-unverify"
+            type="button"
+            disabled={busy || hasChanges || !!preview || changedExternally}
+            onClick={() => submit("unverify")}
+          >
+            <span className={`cash-action-label${busyAction === "unverify" ? " is-processing" : ""}`}>Annulla verifica</span>
+          </button>
+        )}
+        <button className={`cash-action-primary${
+            review.verification ? " cash-action-approved-ready" : ""
+          }`}
           type="button"
           disabled={
             busy ||
@@ -666,9 +929,9 @@ export function CashClosureReviewCard({
             !form.closure_number.trim() ||
             form.total_amount === ""
           }
-          onClick={() => submit("approve")}
+          onClick={requestApproval}
         >
-          Approva
+          <span className={`cash-action-label${busyAction === "approve" ? " is-processing" : ""}`}>Approva</span>
         </button>
         {!review.can_approve ? (
           <p className="cash-review-hint">L'approvazione è riservata al proprietario del bar o all'amministratore globale.</p>
@@ -677,13 +940,149 @@ export function CashClosureReviewCard({
           <button
             type="button"
             className="cash-review-reject"
-            disabled={busy || !!preview || changedExternally}
-            onClick={() => submit("reject")}
+            disabled={busy || !!preview || changedExternally || hasChanges}
+            onClick={requestDiscard}
           >
-            Rifiuta
+            <span className={`cash-action-label${busyAction === "reject" ? " is-processing" : ""}`}>Scarta chiusura</span>
           </button>
         ) : null}
       </div>
+      </div>
+
+      <dialog className="cash-review-month-dialog"
+              aria-label="Chiusura di un altro mese">
+        <div className="cash-review-dialog-content">
+          <div className="cash-review-dialog-heading" tabIndex={-1}>
+            <svg width="23" height="23" viewBox="0 0 24 24"
+                 fill="none" stroke="currentColor"
+                 strokeWidth="1.7" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="16" rx="2"/>
+              <path d="M16 3v4M8 3v4M3 10h18"/>
+              <path d="M12 13v4m0 2h.01"/>
+            </svg>
+            <h3>Chiusura di un altro mese</h3>
+          </div>
+
+          <p>
+            La chiusura che stai approvando appartiene
+            a un mese diverso da quello selezionato.
+          </p>
+
+          <dl className="cash-review-dialog-values">
+            <div>
+              <dt>Mese selezionato</dt>
+              <dd>{selectedMonthLabel}</dd>
+            </div>
+            <div>
+              <dt>Mese della chiusura</dt>
+              <dd>{closureMonthLabel}</dd>
+            </div>
+            <div>
+              <dt>Importo totale</dt>
+              <dd>
+                {form.total_amount === ""
+                  ? "Non disponibile"
+                  : new Intl.NumberFormat("it-IT", {
+                      style: "currency",
+                      currency: "EUR",
+                      useGrouping: "always",
+                    }).format(Number(form.total_amount))}
+              </dd>
+            </div>
+          </dl>
+
+          <div className="cash-review-dialog-destination">
+            <span>Mese di contabilizzazione</span>
+            <strong>{closureMonthLabel}</strong>
+          </div>
+
+          <div className="cash-review-dialog-actions">
+            <button type="button"
+                    className="cash-action-secondary"
+                    onClick={(event) =>
+                      event.currentTarget.closest("dialog").close()
+                    }>
+              Annulla
+            </button>
+
+            <button type="button"
+                    className="cash-action-primary"
+                    disabled={approvalDisabled || !differentMonth}
+                    onClick={(event) => {
+                      if (approvalDisabled || !differentMonth) return;
+                      event.currentTarget.closest("dialog").close();
+                      submit("approve");
+                    }}>
+              Conferma approvazione
+            </button>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog
+        className="cash-review-month-dialog cash-review-discard-dialog"
+        aria-label="Scarta chiusura di cassa"
+      >
+        <div className="cash-review-dialog-content">
+          <div className="cash-review-dialog-heading" tabIndex={-1}>
+            <svg width="23" height="23" viewBox="0 0 24 24"
+                 fill="none" stroke="currentColor"
+                 strokeWidth="1.7" aria-hidden="true">
+              <path d="M12 3 2 21h20L12 3Z"/>
+              <path d="M12 9v5m0 3h.01"/>
+            </svg>
+            <h3>Scarta chiusura di cassa</h3>
+          </div>
+
+          <p>Vuoi escludere questa chiusura dalla contabilità?</p>
+
+          <dl className="cash-review-dialog-values">
+            <div>
+              <dt>Data chiusura</dt>
+              <dd>{form.date
+                ? form.date.split("-").reverse().join("/")
+                : "Non disponibile"}</dd>
+            </div>
+            <div>
+              <dt>Importo totale</dt>
+              <dd>{form.total_amount === ""
+                ? "Non disponibile"
+                : new Intl.NumberFormat("it-IT", {
+                    style: "currency",
+                    currency: "EUR",
+                    useGrouping: "always",
+                  }).format(Number(form.total_amount))}</dd>
+            </div>
+          </dl>
+
+          <p>
+            La chiusura non verrà contabilizzata.
+            Potrai recuperarla nello Storico, nella sezione Scartate.
+          </p>
+
+          <div className="cash-review-dialog-actions">
+            <button type="button"
+                    className="cash-action-secondary"
+                    onClick={(event) =>
+                      event.currentTarget.closest("dialog").close()
+                    }>
+              Annulla
+            </button>
+            <button type="button"
+                    className="cash-action-primary cash-action-discard"
+                    disabled={busy || hasChanges || !!preview ||
+                              changedExternally || !review.can_approve}
+                    onClick={(event) => {
+                      if (busy || hasChanges || preview ||
+                          changedExternally || !review.can_approve) return;
+                      event.currentTarget.closest("dialog").close();
+                      submit("reject");
+                    }}>
+              Conferma scarto
+            </button>
+          </div>
+        </div>
+      </dialog>
     </article>
   );
 }
@@ -711,6 +1110,7 @@ export default function UploadPage({
   retryCashClosureLoad,
   handleCorrectCashClosure,
   handleVerifyCashClosure,
+  handleUnverifyCashClosure,
   handleApproveCashClosure,
   handleRejectCashClosure,
   handleReprocessCashClosure,

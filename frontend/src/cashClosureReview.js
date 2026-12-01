@@ -18,13 +18,13 @@ export const CASH_REVIEW_LABELS = {
 };
 
 const ANOMALY_MESSAGES = {
-  missing: "non rilevato",
-  ambiguous: "incerto",
-  conflict: "valori discordanti",
-  malformed: "non leggibile",
+  missing: "dato non trovato nel documento",
+  ambiguous: "dato da confermare",
+  conflict: "sono stati trovati valori differenti",
+  malformed: "dato non leggibile",
   resolved_among_alternatives: "da verificare tra più valori rilevati",
   in_future: "data futura da verificare",
-  generic_label: "letto da un'etichetta generica: verifica sul documento",
+  generic_label: "controlla che il valore corrisponda al documento",
 };
 
 export function cashClosureWarnings(review) {
@@ -32,13 +32,13 @@ export function cashClosureWarnings(review) {
   for (const anomaly of review.anomalies || []) {
     const [field, reason] = String(anomaly).split(":");
     if (field === "payments" && reason === "total_mismatch") {
-      messages.add("I pagamenti rilevati non coincidono con il totale.");
+      messages.add("La somma dei pagamenti rilevati non coincide con il totale.");
     } else if (field === "payments" && reason === "incomplete") {
-      messages.add("La ripartizione dei pagamenti è incompleta.");
+      messages.add("Alcuni importi dei pagamenti non sono stati rilevati.");
     } else if (CASH_REVIEW_LABELS[field] && ANOMALY_MESSAGES[reason]) {
       messages.add(`${CASH_REVIEW_LABELS[field]}: ${ANOMALY_MESSAGES[reason]}.`);
     } else {
-      messages.add("Sono presenti dati OCR da verificare sul documento originale.");
+      messages.add("Confronta i dati inseriti automaticamente con il documento originale.");
     }
   }
   for (const [field, details] of Object.entries(review.ocr_values?.diagnostics?.fields || {})) {

@@ -119,10 +119,10 @@ test("OCR warnings are translated without exposing internal codes", () => {
       cash_amount: { status: "conflict" },
     } } },
   });
-  assert.ok(warnings.includes("Totale complessivo: non rilevato."));
-  assert.ok(warnings.includes("Numero chiusura: non rilevato."));
-  assert.ok(warnings.includes("Contanti: valori discordanti."));
-  assert.ok(warnings.includes("I pagamenti rilevati non coincidono con il totale."));
+  assert.ok(warnings.includes("Totale complessivo: dato non trovato nel documento."));
+  assert.ok(warnings.includes("Numero chiusura: dato non trovato nel documento."));
+  assert.ok(warnings.includes("Contanti: sono stati trovati valori differenti."));
+  assert.ok(warnings.includes("La somma dei pagamenti rilevati non coincide con il totale."));
   assert.ok(warnings.every((warning) => !warning.includes("_")));
 });
 

@@ -169,3 +169,31 @@ con una sessione autenticata.
 Lo script è riservato a GitHub Actions e verifica il nome e l'host del
 database prima di creare dati temporanei. Non utilizza credenziali o
 database dell'ambiente PWA.
+
+
+## Audit chiusure di cassa - checkpoint 01/12/2026
+
+Branch: `feature/responsive-ui`.
+
+Interventi in corso:
+- Restyling delle chiusure da verificare e dello storico.
+- Formattazione italiana degli importi.
+- Paginazione e adattamento PC, tablet e smartphone.
+- Avviso e conferma per chiusure di un mese differente.
+- Annullamento della verifica.
+- Scarto con conferma e ripristino delle chiusure.
+- Ripristino nello stato da verificare, senza approvazione automatica.
+- Revisione del layout generale e dello scorrimento.
+
+Verifiche ancora da completare:
+- Contatori dello storico e accesso ai documenti originali.
+- Verifica contabile dei KPI dopo scarto e ripristino.
+- Test frontend e backend completi.
+- Verifica responsive finale e consolidamento CSS.
+- Aggiornamento finale della documentazione.
+
+Per Chrome DevTools usare Fit to window o zoom adattato
+quando il viewport simulato non entra nella finestra.
+Verificare eventuali problemi di scroll anche su dispositivi reali.
+
+Checkpoint intermedio: non pronto per il merge su main.
