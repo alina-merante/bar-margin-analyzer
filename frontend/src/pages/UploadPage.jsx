@@ -1,3 +1,4 @@
+import CashDocumentViewer from "../components/CashDocumentViewer";
 import { isOversizedNonImage } from "../documentUploadRules.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -506,8 +507,7 @@ export function CashClosureReviewCard({
     form.cash_amount,
     form.card_amount
   );
-  const original = useProtectedFiles([review.document.file_url]);
-  const previewUrl = original.urls[0];
+
 
   function requestApproval(event) {
     if (approvalDisabled) return;
@@ -695,28 +695,16 @@ export function CashClosureReviewCard({
 
         <div className="cash-review-document-row">
           <div className="cash-review-document-info">
-            <p>Caricata il {new Date(review.created_at).toLocaleString("it-IT")}</p>
+            {review.created_at &&
+              !Number.isNaN(new Date(review.created_at).getTime()) && (
+                <p>Caricata il {new Date(review.created_at).toLocaleString("it-IT")}</p>
+            )}
           </div>
 
-          {previewUrl && (
-            <a className="cash-review-document-link"
-               href={previewUrl}
-               target="_blank"
-               rel="noreferrer">
-              <svg width="17" height="17" viewBox="0 0 24 24"
-                   fill="none" stroke="currentColor"
-                   strokeWidth="1.7" aria-hidden="true">
-                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
-                <circle cx="12" cy="12" r="3"/>
-              </svg>
-              Visualizza documento
-            </a>
-          )}
+          <CashDocumentViewer fileUrl={review.document?.file_url} />
         </div>
 
-        {original.error && (
-          <p role="alert">Documento originale non disponibile.</p>
-        )}
+
       </header>
 
       {differentMonth && (

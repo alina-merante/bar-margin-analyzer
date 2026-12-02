@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from "react";
+import { useProtectedFiles } from "../ApiContext";
+
+export default function CashDocumentViewer({ fileUrl }) {
+  const [requestedUrl, setRequestedUrl] = useState(null);
+  const [zoomed, setZoomed] = useState(false);
+  const dialogRef = useRef(null);
+  const triggerRef = useRef(null);
+  const [imageError, setImageError] = useState(false);
+  const isImage = /[.](png|jpe?g|webp)$/i.test(fileUrl || "");
+
+  const original = useProtectedFiles([
+    requestedUrl === fileUrl ? fileUrl : null
+  ]);
+  const url = requestedUrl === fileUrl
+    && !original.loading
+    && !original.error
+    ? original.urls[0]
+    : null;
+
+  useEffect(() => {
+    if (!requestedUrl || requestedUrl !== fileUrl) return;
+    if (original.loading) return;
+
+    let active = true;
+
+    function openDialog() {
+      const dialog = dialogRef.current;
+
+      if (active && dialog?.isConnected && !dialog.open) {
+        dialog.showModal();
+      }
+    }
+
+    if (original.error) {
+      openDialog();
+    } else if (url && isImage) {
+      const image = new Image();
+      image.src = url;
+
+      image.decode().then(() => {
+        if (active) openDialog();
+      }).catch(() => {
+        if (active) {
+          setImageError(true);
+          openDialog();
+        }
+      });
+    } else if (url) {
+      openDialog();
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [requestedUrl, fileUrl, url, original.loading,
+      original.error, isImage]);
+
+  if (!fileUrl) return null;
+
+  return (
+    <div className="cash-history-document-viewer">
+      <button
+        type="button"
+        className="cash-review-document-link"
+        ref={triggerRef}
+        disabled={requestedUrl === fileUrl}
+        aria-busy={requestedUrl === fileUrl && !url && !original.error}
+        onClick={() => {
+          setImageError(false);
+          setRequestedUrl(fileUrl);
+        }}
+      >
+        <svg width="17" height="17" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor"
+             strokeWidth="1.7" aria-hidden="true">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+        Visualizza documento
+      </button>
+
+      <dialog
+        ref={dialogRef}
+        className={`cash-history-document-dialog${zoomed ? " is-zoomed" : ""}`}
+        aria-label="Documento originale"
+        onClose={() => {
+          setRequestedUrl(null);
+          setZoomed(false);
+          setImageError(false);
+          requestAnimationFrame(() => {
+            triggerRef.current?.focus({ preventScroll: true });
+          });
+        }}
+      >
+        <header>
+
+        {url && /[.](png|jpe?g|webp)$/i.test(fileUrl) && (
+          <div className="cash-document-zoom-controls">
+            <button type="button"
+              aria-label="Riduci documento"
+              disabled={!zoomed}
+              onClick={() => setZoomed(false)}>
+      <svg width="20" height="20"
+           viewBox="0 0 24 24"
+           fill="none"
+           stroke="currentColor"
+           strokeWidth="1.8"
+           strokeLinecap="round"
+           aria-hidden="true">
+        <circle cx="11" cy="11" r="7"/>
+        <path d="m16 16 4 4"/>
+        <path d="M8 11h6"/>
+      </svg>
+    </button>
+            <button type="button"
+              aria-label="Ingrandisci documento"
+              disabled={zoomed}
+              onClick={() => setZoomed(true)}>
+      <svg width="20" height="20"
+           viewBox="0 0 24 24"
+           fill="none"
+           stroke="currentColor"
+           strokeWidth="1.8"
+           strokeLinecap="round"
+           aria-hidden="true">
+        <circle cx="11" cy="11" r="7"/>
+        <path d="m16 16 4 4"/>
+        <path d="M8 11h6m-3-3v6"/>
+      </svg>
+    </button>
+          </div>
+        )}
+          <button
+            type="button"
+            className="cash-document-close"
+          aria-label="Chiudi documento"
+            onClick={(event) =>
+              event.currentTarget.closest("dialog").close()
+            }
+          >
+            ×
+          </button>
+        </header>
+
+        <div className="cash-document-scroll">
+      {(original.error || imageError) ? (
+          <p className="cash-history-document-error" role="status">
+            Documento originale non disponibile.
+          </p>
+        ) : url ? (
+          /[.]pdf$/i.test(fileUrl) ? (
+            <iframe src={url} title="Documento originale" />
+          ) : /[.](png|jpe?g|webp)$/i.test(fileUrl) ? (
+            <button
+              type="button"
+              className="cash-document-image"
+              aria-label={zoomed ? "Riduci documento" : "Ingrandisci documento"}
+              aria-pressed={zoomed}
+              onClick={() => setZoomed(previous => !previous)}
+            >
+              <img
+                src={url}
+                alt="Documento originale della chiusura"
+              />
+            </button>
+          ) : (
+            <a href={url} download>Scarica documento</a>
+          )
+        ) : (
+          <p role="status">Caricamento documento...</p>
+        )}
+      </div>
+      </dialog>
+    </div>
+  );
+}

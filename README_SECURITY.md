@@ -183,3 +183,22 @@ i collegamenti a `CashClosureIntake` e `DailyCashClosure`.
 
 Restano attivi i controlli di isolamento tra bar e il divieto
 di eliminazione definitiva delle chiusure approvate.
+
+## Sicurezza delle operazioni sulle chiusure di cassa
+
+Le operazioni di annullamento della verifica, scarto e ripristino
+richiedono autenticazione, protezione CSRF e controllo del bar attivo.
+
+La visibilita delle chiusure scartate rispetta i permessi di lettura
+e l'isolamento tra tenant.
+
+Il ripristino richiede i permessi di approvazione e riporta
+la chiusura nello stato pending, senza verifica o contabilizzazione
+automatica.
+
+I documenti originali rimangono soggetti ai controlli di accesso
+del backend. Il visualizzatore frontend non sostituisce tali controlli.
+
+Il 02/12/2026 sono stati superati 13 nuovi casi di sicurezza HTTP,
+relativi ad autenticazione, CSRF, isolamento tra bar, ruoli,
+visibilita delle chiusure scartate e ciclo di ripristino.

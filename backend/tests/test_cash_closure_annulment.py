@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 import hashlib
 import datetime as dt
@@ -463,3 +464,244 @@ def test_cash_closure_history_granular_read_permissions(
     assert owner_items[other_id]["can_annul"] is True
 
     client.close()
+
+
+# HTTP security regression tests for review, discard and restoration.
+
+def create_review_for_security_test(
+    factory, bar_id, suffix, status="pending", creator=None
+):
+    with factory() as db:
+        document = Document(
+            bar_id=bar_id,
+            month="2026-11",
+            original_filename=f"{suffix}.png",
+            stored_filename=f"{suffix}.png",
+            section="cash",
+            document_type="PNG",
+            category="Immagine",
+            result="Test OCR",
+            file_url=f"/uploads/documents/{suffix}.png",
+            preview_url=f"/uploads/documents/{suffix}.png",
+            created_by_user_id=creator,
+            status="Rifiutata" if status == "rejected" else "Da verificare",
+        )
+        db.add(document)
+        db.flush()
+
+        intake = CashClosureIntake(
+            bar_id=bar_id,
+            document_id=document.id,
+            source_sha256=hashlib.sha256(suffix.encode()).hexdigest(),
+            classification="SAVE_FOR_REVIEW",
+            status=status,
+            date=dt.date(2026, 11, 20),
+            closure_number=suffix,
+            total_amount=Decimal("150.00"),
+            cash_amount=Decimal("50.00"),
+            card_amount=Decimal("100.00"),
+            ocr_values={},
+            anomalies=[],
+        )
+        db.add(intake)
+        db.commit()
+        return intake.id
+
+
+@pytest.mark.parametrize("action,status", [
+    ("unverify", "pending"),
+    ("reject", "pending"),
+    ("restore", "rejected"),
+])
+def test_review_actions_require_authentication(
+    document_environment, action, status
+):
+    client, factory, ids, _, app = document_environment
+    intake_id = create_review_for_security_test(
+        factory, ids["bar_one"], "AUTH-" + action, status
+    )
+
+    with TestClient(app) as anonymous:
+        response = anonymous.post(
+            f"/cash-closures/review/{intake_id}/{action}"
+        )
+
+    assert response.status_code in (401, 403), response.text
+
+    with factory() as db:
+        assert db.get(CashClosureIntake, intake_id).status == status
+
+
+@pytest.mark.parametrize("action,status", [
+    ("unverify", "pending"),
+    ("reject", "pending"),
+    ("restore", "rejected"),
+])
+def test_review_actions_require_csrf(
+    document_environment, action, status
+):
+    client, factory, ids, _, _ = document_environment
+    intake_id = create_review_for_security_test(
+        factory, ids["bar_one"], "CSRF-" + action, status
+    )
+
+    csrf = login(client, "owner@example.test")
+    assert select_bar(client, ids["bar_one"], csrf).status_code == 200
+
+    response = client.post(
+        f"/cash-closures/review/{intake_id}/{action}",
+        headers={"Origin": headers(csrf)["Origin"]},
+    )
+
+    assert response.status_code in (401, 403), response.text
+
+    with factory() as db:
+        assert db.get(CashClosureIntake, intake_id).status == status
+
+
+@pytest.mark.parametrize("action,status", [
+    ("unverify", "pending"),
+    ("reject", "pending"),
+    ("restore", "rejected"),
+])
+def test_review_actions_cannot_access_another_bar(
+    document_environment, action, status
+):
+    client, factory, ids, _, _ = document_environment
+    intake_id = create_review_for_security_test(
+        factory, ids["bar_two"], "FOREIGN-" + action, status
+    )
+
+    csrf = login(client, "owner@example.test")
+    assert select_bar(client, ids["bar_one"], csrf).status_code == 200
+
+    response = client.post(
+        f"/cash-closures/review/{intake_id}/{action}",
+        headers=headers(csrf),
+    )
+
+    assert response.status_code == 404, response.text
+
+    with factory() as db:
+        assert db.get(CashClosureIntake, intake_id).status == status
+
+
+@pytest.mark.parametrize("email", [
+    "staff@example.test",
+    "manager@example.test",
+])
+def test_restore_is_owner_only(document_environment, email):
+    client, factory, ids, _, _ = document_environment
+    intake_id = create_review_for_security_test(
+        factory, ids["bar_one"], "RESTORE-ROLE",
+        "rejected", ids["staff"]
+    )
+
+    csrf = login(client, email)
+    assert select_bar(client, ids["bar_one"], csrf).status_code == 200
+
+    response = client.post(
+        f"/cash-closures/review/{intake_id}/restore",
+        headers=headers(csrf),
+    )
+
+    assert response.status_code == 403, response.text
+
+    with factory() as db:
+        assert db.get(CashClosureIntake, intake_id).status == "rejected"
+
+
+def test_discarded_list_respects_tenant_and_read_permissions(
+    document_environment
+):
+    _, factory, ids, _, app = document_environment
+
+    own_id = create_review_for_security_test(
+        factory, ids["bar_one"], "DISCARD-STAFF",
+        "rejected", ids["staff"]
+    )
+
+    other_id = create_review_for_security_test(
+        factory, ids["bar_one"], "DISCARD-OWNER",
+        "rejected", ids["owner"]
+    )
+
+    foreign_id = create_review_for_security_test(
+        factory, ids["bar_two"], "DISCARD-FOREIGN",
+        "rejected"
+    )
+
+    pending_id = create_review_for_security_test(
+        factory, ids["bar_one"], "DISCARD-PENDING",
+        "pending", ids["staff"]
+    )
+
+    for email, expected, can_restore in [
+        ("staff@example.test", {own_id}, False),
+        ("manager@example.test", {own_id, other_id}, False),
+        ("owner@example.test", {own_id, other_id}, True),
+    ]:
+        with TestClient(app) as client:
+            csrf = login(client, email)
+            assert select_bar(
+                client, ids["bar_one"], csrf
+            ).status_code == 200
+
+            response = client.get("/cash-closures/discarded")
+            assert response.status_code == 200, response.text
+
+            items = {item["id"]: item for item in response.json()}
+
+            assert set(items) == expected
+            assert foreign_id not in items
+            assert pending_id not in items
+            assert all(
+                item["can_restore"] == can_restore
+                for item in items.values()
+            )
+
+
+def test_owner_can_discard_and_restore_through_http(
+    document_environment
+):
+    client, factory, ids, _, _ = document_environment
+
+    intake_id = create_review_for_security_test(
+        factory, ids["bar_one"], "HTTP-LIFECYCLE"
+    )
+
+    csrf = login(client, "owner@example.test")
+    assert select_bar(client, ids["bar_one"], csrf).status_code == 200
+
+    for action in ("verify", "unverify", "verify", "reject"):
+        response = client.post(
+            f"/cash-closures/review/{intake_id}/{action}",
+            headers=headers(csrf),
+        )
+        assert response.status_code == 200, response.text
+
+    discarded = client.get("/cash-closures/discarded")
+    assert discarded.status_code == 200
+    assert intake_id in {item["id"] for item in discarded.json()}
+
+    restored = client.post(
+        f"/cash-closures/review/{intake_id}/restore",
+        headers=headers(csrf),
+    )
+
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["status"] == "pending"
+    assert restored.json().get("verification") is None
+
+    with factory() as db:
+        intake = db.get(CashClosureIntake, intake_id)
+        assert intake.closure_id is None
+        assert intake.total_amount == Decimal("150.00")
+        assert intake.cash_amount == Decimal("50.00")
+        assert intake.card_amount == Decimal("100.00")
+
+    response = client.post(
+        f"/cash-closures/review/{intake_id}/approve",
+        headers=headers(csrf),
+    )
+    assert response.status_code == 409, response.text

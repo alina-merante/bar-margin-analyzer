@@ -97,6 +97,10 @@ function mockFetch(items, postResponse = { ok: true }) {
       return postResponse;
     }
 
+    if (url.endsWith("/discarded")) {
+      return { ok: true, json: async () => [] };
+    }
+
     return {
       ok: true,
       json: async () => items,
@@ -206,7 +210,11 @@ test("late responses cannot overwrite another bar or month", async () => {
     let resolveOld;
     let reads = 0;
 
-    const fetch = async () => {
+    const fetch = async (url) => {
+      if (url.endsWith("/discarded")) {
+        return { ok: true, json: async () => [] };
+      }
+
       reads += 1;
 
       if (reads === 1) {
@@ -219,7 +227,7 @@ test("late responses cannot overwrite another bar or month", async () => {
         ok: true,
         json: async () => [{
           ...approved,
-          closure_number: "22",
+          closure_number: "22", date: "2026-10-22",
           document: { original_filename: "nuovo-contesto.jpg" },
         }],
       };
@@ -246,8 +254,8 @@ test("late responses cannot overwrite another bar or month", async () => {
       assert.equal(reads, 2);
 
       let output = JSON.stringify(renderer.toJSON());
-      assert.ok(output.includes("Chiusura n. 22"), change.name);
-      assert.ok(!output.includes("Chiusura n. 8"), change.name);
+      assert.ok(output.includes("Chiusura del 22 ottobre 2026"), change.name);
+      assert.ok(!output.includes("Chiusura del 18 novembre 2026"), change.name);
 
       await act(async () => {
         resolveOld({
@@ -257,8 +265,8 @@ test("late responses cannot overwrite another bar or month", async () => {
       });
 
       output = JSON.stringify(renderer.toJSON());
-      assert.ok(output.includes("Chiusura n. 22"), change.name);
-      assert.ok(!output.includes("Chiusura n. 8"), change.name);
+      assert.ok(output.includes("Chiusura del 22 ottobre 2026"), change.name);
+      assert.ok(!output.includes("Chiusura del 18 novembre 2026"), change.name);
     } finally {
       await act(async () => {
         renderer.unmount();
@@ -277,6 +285,10 @@ test("successful annulment refreshes history and notifies dashboard", async () =
 
     if (options.method === "POST") {
       return { ok: true };
+    }
+
+    if (url.endsWith("/discarded")) {
+      return { ok: true, json: async () => [] };
     }
 
     historyReads += 1;
@@ -324,10 +336,14 @@ test("successful annulment remains successful if dashboard refresh fails", async
   let historyReads = 0;
   let postCount = 0;
 
-  const fetch = async (_url, options = {}) => {
+  const fetch = async (url, options = {}) => {
     if (options.method === "POST") {
       postCount += 1;
       return { ok: true };
+    }
+
+    if (url.endsWith("/discarded")) {
+      return { ok: true, json: async () => [] };
     }
 
     historyReads += 1;
@@ -391,7 +407,11 @@ test("successful annulment remains successful if dashboard refresh fails", async
 test("retry loads history after a temporary server error", async () => {
   let attempts = 0;
 
-  const fetch = async () => {
+  const fetch = async (url) => {
+    if (url.endsWith("/discarded")) {
+      return { ok: true, json: async () => [] };
+    }
+
     attempts += 1;
 
     if (attempts === 1) {
@@ -420,7 +440,7 @@ test("retry loads history after a temporary server error", async () => {
 
     assert.equal(attempts, 2);
     assert.equal(button(renderer, "Riprova caricamento"), undefined);
-    assert.ok(JSON.stringify(renderer.toJSON()).includes("Chiusura n. 8"));
+    assert.ok(JSON.stringify(renderer.toJSON()).includes("Chiusura del 18 novembre 2026"));
   } finally {
     await act(async () => {
       renderer.unmount();

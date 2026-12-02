@@ -527,17 +527,17 @@
   font-size: 13px;
 }
 
-.cash-history-item > div:nth-child(2) {
+.cash-history-item > .cash-history-amounts {
   padding: 12px;
   gap: 10px;
   border-radius: 10px;
 }
 
-.cash-history-item > div:nth-child(2) p {
+.cash-history-item > .cash-history-amounts p {
   font-size: 16px;
 }
 
-.cash-history-item > div:nth-child(2) strong {
+.cash-history-item > .cash-history-amounts strong {
   font-size: 12px;
 }
 
@@ -635,11 +635,11 @@
     gap: 10px;
   }
 
-  .cash-history-item > div:nth-child(2) {
+  .cash-history-item > .cash-history-amounts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .cash-history-item > div:nth-child(2) p:first-child {
+  .cash-history-item > .cash-history-amounts p:first-child {
     grid-column: 1 / -1;
   }
 
@@ -688,7 +688,7 @@
   margin: 3px 0;
 }
 
-.cash-history-item > div:nth-child(2) {
+.cash-history-item > .cash-history-amounts {
   background: transparent;
   border: 0;
   border-top: 1px solid #e5d4bf;
@@ -698,16 +698,16 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.cash-history-item > div:nth-child(2) p:first-child {
+.cash-history-item > .cash-history-amounts p:first-child {
   grid-column: auto;
 }
 
-.cash-history-item > div:nth-child(2) p {
+.cash-history-item > .cash-history-amounts p {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
 
-.cash-history-item > div:nth-child(2) strong {
+.cash-history-item > .cash-history-amounts strong {
   font-size: 11px;
 }
 
@@ -792,11 +792,11 @@
 }
 
 @media (max-width: 360px) {
-  .cash-history-item > div:nth-child(2) {
+  .cash-history-item > .cash-history-amounts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .cash-history-item > div:nth-child(2) p:first-child {
+  .cash-history-item > .cash-history-amounts p:first-child {
     grid-column: 1 / -1;
   }
 }
@@ -1557,7 +1557,7 @@
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) {
+  .cash-history-item > .cash-history-amounts {
     background: var(--milk-soft);
     border: 0;
     border-radius: 8px;
@@ -1566,13 +1566,13 @@
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) p {
+  .cash-history-item > .cash-history-amounts p {
     font-size: 15px;
     font-weight: 600;
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) strong {
+  .cash-history-item > .cash-history-amounts strong {
     font-size: 11px;
     font-weight: 500;
     color: var(--text-soft);
@@ -1773,7 +1773,7 @@
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) {
+  .cash-history-item > .cash-history-amounts {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     background: transparent;
@@ -1783,7 +1783,7 @@
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) p {
+  .cash-history-item > .cash-history-amounts p {
     background: #faf5ed;
     border-radius: 8px;
     padding: 8px 5px;
@@ -1795,14 +1795,14 @@
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) p:first-child {
+  .cash-history-item > .cash-history-amounts p:first-child {
     grid-column: auto;
     background: #e5f2eb;
     color: #24734e;
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) strong {
+  .cash-history-item > .cash-history-amounts strong {
     display: block;
     font-size: 11px;
     font-weight: 500;
@@ -1847,7 +1847,7 @@
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) p {
+  .cash-history-item > .cash-history-amounts p {
     padding: 6px 4px;
   }
 }
@@ -2062,7 +2062,7 @@ and (orientation: portrait) {
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) {
+  .cash-history-item > .cash-history-amounts {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     background: transparent;
@@ -2072,7 +2072,7 @@ and (orientation: portrait) {
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) p {
+  .cash-history-item > .cash-history-amounts p {
     padding: 10px;
     background: #faf5ed;
     border-radius: 8px;
@@ -2083,14 +2083,14 @@ and (orientation: portrait) {
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) p:first-child {
+  .cash-history-item > .cash-history-amounts p:first-child {
     grid-column: auto;
     background: #e5f2eb;
     color: #24734e;
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) strong {
+  .cash-history-item > .cash-history-amounts strong {
     display: block;
     font-size: 12px;
     font-weight: 500;
@@ -2980,7 +2980,7 @@ and (orientation: landscape) {
     border-radius: 12px;
   }
 
-  .cash-history-item > div:nth-child(2) {
+  .cash-history-item > .cash-history-amounts {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
@@ -3335,7 +3335,7 @@ and (orientation: landscape) {
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) {
+  .cash-history-item > .cash-history-amounts {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     background: transparent;
@@ -3345,7 +3345,7 @@ and (orientation: landscape) {
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) p {
+  .cash-history-item > .cash-history-amounts p {
     background: #faf5ed;
     border-radius: 8px;
     padding: 10px;
@@ -3355,13 +3355,13 @@ and (orientation: landscape) {
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) p:first-child {
+  .cash-history-item > .cash-history-amounts p:first-child {
     background: #e5f2eb;
     color: #24734e;
   }
 
   .cash-closure-history-page
-  .cash-history-item > div:nth-child(2) strong {
+  .cash-history-item > .cash-history-amounts strong {
     display: block;
     font-size: 12px;
     font-weight: 500;
@@ -3811,7 +3811,7 @@ and (orientation: landscape) {
     box-shadow: none;
   }
 
-  .cash-history-item > :nth-child(2) {
+  .cash-history-item > .cash-history-amounts {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
@@ -3820,7 +3820,7 @@ and (orientation: landscape) {
     padding: 0;
   }
 
-  .cash-history-item > :nth-child(2) > p {
+  .cash-history-item > .cash-history-amounts > p {
     background: #faf5ed;
     border-radius: 8px;
     padding: 12px;
@@ -3831,13 +3831,13 @@ and (orientation: landscape) {
     overflow-wrap: anywhere;
   }
 
-  .cash-history-item > :nth-child(2) > p:first-child {
+  .cash-history-item > .cash-history-amounts > p:first-child {
     grid-column: auto;
     background: #e5f2eb;
     color: #24734e;
   }
 
-  .cash-history-item > :nth-child(2) strong {
+  .cash-history-item > .cash-history-amounts strong {
     display: block;
     font-size: 13px;
     font-weight: 500;
@@ -3944,20 +3944,20 @@ and (orientation: landscape) {
     font-weight: 500 !important;
   }
 
-  .dashboard-shell .cash-history-item > :nth-child(2) {
+  .dashboard-shell .cash-history-item > .cash-history-amounts {
     border: 0 !important;
     padding: 0;
     gap: 12px;
   }
 
-  .dashboard-shell .cash-history-item > :nth-child(2) > p {
+  .dashboard-shell .cash-history-item > .cash-history-amounts > p {
     font-size: 20px !important;
     font-weight: 600 !important;
     line-height: 1.4;
     padding: 14px;
   }
 
-  .dashboard-shell .cash-history-item > :nth-child(2) strong {
+  .dashboard-shell .cash-history-item > .cash-history-amounts strong {
     font-size: 13px !important;
     font-weight: 500 !important;
     margin-bottom: 6px;
@@ -6083,8 +6083,6 @@ button:focus-visible {
   gap: 8px;
   width: auto;
   min-width: 0;
-  min-height: 44px;
-  box-sizing: border-box;
   padding: 8px 16px;
   margin: 0;
   border: 1px solid #dfcbb5;
@@ -6150,7 +6148,6 @@ button:focus-visible {
 .dashboard-shell .cash-closure-review-page
 .cash-review-filter > label {
   flex: 0 1 240px;
-  min-height: 44px;
 }
 
 /* Elenco e schede */
@@ -6972,7 +6969,6 @@ button:focus-visible {
 
 .cash-review-dialog-values dd {
   margin: 0;
-  font-weight: 600;
   text-align: right;
 }
 
@@ -7000,7 +6996,6 @@ button:focus-visible {
 .dashboard-shell .cash-review-dialog-actions
 .cash-action-secondary {
   background: transparent;
-  color: #79502b;
   border: 1px solid #d9c7b1;
 }
 
@@ -7830,6 +7825,9 @@ body:has(.dashboard-shell),
 .dashboard-shell .cash-history-item > .cash-history-details {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
   gap: 14px;
   min-width: 0;
   padding: 0;
@@ -7848,8 +7846,6 @@ body:has(.dashboard-shell),
 
 .dashboard-shell .cash-history-heading h2 {
   margin: 0;
-  font-size: 16px !important;
-  font-weight: 600 !important;
   color: #65452c;
   line-height: 1.4;
 }
@@ -8029,12 +8025,8 @@ body:has(.dashboard-shell),
     text-align: left;
   }
 
-  .dashboard-shell .cash-history-mobile-summary:focus-visible {
-    outline: 2px solid #86521d;
-    outline-offset: 3px;
-  }
 
-  .dashboard-shell .cash-history-summary-bottom {
+.dashboard-shell .cash-history-summary-bottom {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -8290,4 +8282,747 @@ input:focus-visible {
     .dashboard-shell .cash-history-document {
         justify-content: flex-start;
     }
+}
+
+
+/* === STORICO: CORREZIONE LAYOUT SMARTPHONE === */
+
+@media (max-width: 600px) {
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-item {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        box-sizing: border-box;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-item.is-expanded .cash-history-details {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        gap: 12px;
+        box-sizing: border-box;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-amounts {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        gap: 8px;
+        box-sizing: border-box;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-amounts > p {
+        display: flex !important;
+        flex-direction: column;
+        align-items: flex-start;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        box-sizing: border-box;
+        margin: 0;
+        padding: 12px;
+        font-size: 17px;
+        line-height: 1.4;
+        white-space: nowrap;
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-amounts > p:first-child {
+        grid-column: 1 / -1 !important;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-amounts > p > strong {
+        font-size: 12px;
+        white-space: normal;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    :is(.cash-history-actions, .cash-history-restore,
+        .cash-history-annul-form) {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        box-sizing: border-box;
+        gap: 8px;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    :is(.cash-history-actions, .cash-history-restore,
+        .cash-history-annul-form) button {
+        width: 100% !important;
+        max-width: none !important;
+        min-height: 44px;
+        white-space: normal;
+        margin: 0 !important;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-mobile-summary:not(:focus-visible) {
+        outline: none !important;
+        box-shadow: none !important;
+    }
+}
+
+
+/* === STORICO: RIFINITURA MOBILE === */
+
+@media (max-width: 600px) {
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-item {
+        padding: 14px !important;
+        border-radius: 12px;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-mobile-summary {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px;
+        padding: 4px !important;
+        margin: 0 !important;
+        width: 100% !important;
+        border: 0 !important;
+        outline: none !important;
+        box-shadow: none !important;
+        background: transparent !important;
+        text-align: left;
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+
+.dashboard-shell .cash-closure-history-page
+    .cash-history-mobile-summary .cash-history-title-row {
+        display: flex !important;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-title-row > strong {
+        flex: 1 0 100%;
+        font-size: 15px;
+        line-height: 1.4;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-status {
+        margin-left: auto;
+        white-space: nowrap;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-summary-bottom {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-summary-bottom > strong {
+        font-size: 17px;
+        white-space: nowrap;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-item.is-expanded
+    .cash-history-summary-bottom > strong {
+        display: none !important;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-summary-bottom > span {
+        margin-left: auto;
+        font-size: 18px;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-item.is-expanded .cash-history-details {
+        margin-top: 6px !important;
+        padding-top: 10px !important;
+        border-top: 1px solid #e5d4bf;
+        gap: 10px;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-details .cash-history-heading {
+        display: none !important;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-amounts {
+        margin: 0 !important;
+        gap: 8px;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-amounts > p {
+        padding: 12px !important;
+        border-radius: 8px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-actions button,
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-restore button {
+        min-height: 44px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 500;
+    }
+}
+
+
+/* === STORICO: FOCUS ACCESSIBILE RIEPILOGO === */
+
+@media (max-width: 600px) {
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-item > button.cash-history-mobile-summary {
+        border: 0 !important;
+        outline: none !important;
+        box-shadow: none !important;
+    }
+
+    .dashboard-shell .cash-closure-history-page
+    .cash-history-mobile-summary:focus-visible
+    .cash-history-summary-bottom > span {
+        outline: 2px solid #986021;
+        outline-offset: 3px;
+        border-radius: 3px;
+    }
+}
+
+
+/* === STORICO: IMPORTI NON CONTABILIZZATI === */
+
+.dashboard-shell .cash-closure-history-page
+.cash-history-item:is(.is-rejected, .is-annulled)
+.cash-history-amounts > p:first-child {
+    background: #f3ece2 !important;
+    color: #49301e !important;
+}
+
+
+/* === STORICO: AVVISO ANNULLAMENTO === */
+
+.dashboard-shell .cash-closure-history-page
+.cash-history-annul-form > p:first-child {
+    background: #fff3df !important;
+    color: #86521d !important;
+    font-weight: 400 !important;
+    text-align: left !important;
+    line-height: 1.5;
+    padding: 12px;
+    border-radius: 8px;
+    margin: 0 0 8px;
+}
+
+.dashboard-shell .cash-closure-history-page
+.cash-history-annul-form textarea {
+    width: 100%;
+    min-height: 90px;
+    box-sizing: border-box;
+    font-size: 16px;
+    resize: vertical;
+}
+
+
+/* === STORICO: MOTIVAZIONE ANNULLAMENTO === */
+
+.dashboard-shell .cash-closure-history-page
+.cash-history-item .cash-history-reason {
+    display: block !important;
+    width: 100%;
+    box-sizing: border-box;
+    background: #f3ece2;
+    color: #49301e;
+    padding: 12px;
+    border-radius: 8px;
+    margin: 0;
+    text-align: left !important;
+    font-size: 14px;
+    font-weight: 400 !important;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.dashboard-shell .cash-closure-history-page
+.cash-history-reason > strong {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 4px;
+    color: #79583d;
+}
+
+
+/* === STORICO: DOCUMENTI SU RICHIESTA === */
+
+.dashboard-shell .cash-closure-history-page
+button.cash-review-document-link {
+    width: fit-content;
+    max-width: 100%;
+    background: transparent;
+    border: 0;
+    padding: 6px 0;
+    color: #79583d;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.dashboard-shell .cash-closure-history-page
+.cash-history-document-error {
+    color: #86521d;
+    background: #fff3df;
+    font-size: 13px;
+    font-weight: 400;
+    padding: 8px 12px;
+    border-radius: 6px;
+    text-align: left;
+}
+
+
+/* === STORICO: ANTEPRIMA DOCUMENTO === */
+
+.dashboard-shell .cash-history-document-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(760px, calc(100vw - 24px));
+    max-height: 90dvh;
+    overflow: auto;
+    background: #fffcf7;
+    border: 1px solid #e5d4bf;
+    border-radius: 14px;
+    padding: 16px;
+    color: #49301e;
+}
+
+.dashboard-shell .cash-history-document-dialog::backdrop {
+    background: rgba(30, 20, 10, .55);
+}
+
+.dashboard-shell .cash-history-document-dialog > header {
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.dashboard-shell .cash-history-document-dialog h3 {
+    font-size: 16px;
+    margin: 0;
+}
+
+.dashboard-shell .cash-history-document-dialog header button {
+    width: 44px;
+    height: 44px;
+    font-size: 24px;
+    flex-shrink: 0;
+}
+
+.dashboard-shell .cash-history-document-dialog img {
+    display: block;
+}
+
+.dashboard-shell .cash-history-document-dialog iframe {
+    width: 100%;
+    height: 70dvh;
+    border: 0;
+}
+
+.dashboard-shell .cash-history-document-viewer
+button.cash-review-document-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+
+/* === STORICO: STABILITA ANTEPRIMA === */
+
+.dashboard-shell .cash-history-document-dialog {
+    max-height: 85dvh;
+    animation: none !important;
+    transition: none !important;
+    overflow: auto;
+}
+
+.dashboard-shell .cash-history-document-dialog::backdrop {
+    animation: none !important;
+    transition: none !important;
+}
+
+.dashboard-shell .cash-history-document-dialog img {
+    width: 100%;
+    height: auto;
+    max-height: 70dvh;
+    object-fit: contain;
+}
+
+.dashboard-shell .cash-history-document-viewer button {
+    transition: none !important;
+    animation: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+.dashboard-shell .cash-history-document-viewer button:focus-visible {
+    outline: 1px solid #986021 !important;
+    outline-offset: 1px;
+}
+
+
+/* === STORICO: ANTEPRIMA COMPATTA E ZOOM === */
+
+.dashboard-shell .cash-history-document-dialog {
+    min-width: min(320px, calc(100vw - 24px));
+    height: auto;
+    padding: 14px;
+    overflow: auto;
+}
+
+.dashboard-shell .cash-history-document-dialog
+button.cash-document-image {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+    border-radius: 0;
+}
+
+.dashboard-shell .cash-history-document-dialog
+.cash-document-image img {
+    width: auto;
+    max-width: min(680px, calc(100vw - 56px));
+    max-height: 72dvh;
+}
+
+.dashboard-shell .cash-history-document-dialog.is-zoomed
+button.cash-document-image {
+    cursor: zoom-out;
+}
+
+.dashboard-shell .cash-history-document-dialog.is-zoomed
+.cash-document-image img {
+    width: auto;
+    max-width: min(1000px, calc(100vw - 56px));
+    max-height: none;
+}
+
+.dashboard-shell .cash-history-document-dialog
+header button {
+    background: transparent;
+    border: 1px solid #e5d4bf;
+    box-shadow: none !important;
+    border-radius: 8px;
+}
+
+.dashboard-shell .cash-history-document-dialog
+header button:focus-visible {
+    outline: 1px solid #986021 !important;
+    outline-offset: 1px;
+}
+
+@media (max-width: 600px) {
+    .dashboard-shell .cash-history-document-dialog {
+        min-width: 0;
+        width: fit-content;
+        max-width: calc(100vw - 24px);
+        padding: 12px;
+    }
+
+    .dashboard-shell .cash-history-document-dialog
+    .cash-document-image img {
+        max-width: calc(100vw - 52px);
+        max-height: 72dvh;
+    }
+
+    .dashboard-shell .cash-history-document-dialog.is-zoomed
+    .cash-document-image img {
+        max-height: none;
+        max-width: none;
+        width: 650px;
+    }
+}
+
+
+/* === DOCUMENTI: VISUALIZZATORE CONDIVISO === */
+
+.dashboard-shell .cash-history-document-dialog {
+    padding: 0;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.dashboard-shell .cash-history-document-dialog > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    margin: 0;
+    background: #fffcf7;
+}
+
+.dashboard-shell .cash-history-document-dialog > header h3 {
+    flex: 1;
+    margin: 0;
+    font-size: 15px;
+}
+
+.dashboard-shell .cash-document-zoom-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dashboard-shell .cash-document-zoom-controls button,
+.dashboard-shell .cash-document-close {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    padding: 0;
+    margin: 0;
+    border: 1px solid #e5d4bf;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 20px;
+    box-shadow: none !important;
+}
+
+.dashboard-shell .cash-document-zoom-controls button:disabled {
+    opacity: .35;
+}
+
+.dashboard-shell .cash-document-scroll {
+    max-height: calc(88dvh - 65px);
+    overflow: auto;
+    padding: 0 12px 12px;
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+}
+
+.dashboard-shell .cash-document-scroll
+button.cash-document-image {
+    margin: 0 auto;
+    padding: 0;
+}
+
+.dashboard-shell .cash-document-scroll img {
+    display: block;
+    margin: 0;
+}
+
+.dashboard-shell .cash-document-scroll iframe {
+    width: min(720px, calc(100vw - 56px));
+    height: 70dvh;
+    border: 0;
+}
+
+.dashboard-shell .cash-history-document-viewer button:focus-visible {
+    outline: 1px solid #986021 !important;
+    outline-offset: 1px;
+}
+
+@media (max-width: 600px) {
+    .dashboard-shell .cash-history-document-dialog {
+        padding: 0;
+    }
+
+    .dashboard-shell .cash-history-document-dialog > header {
+        gap: 6px;
+    }
+
+    .dashboard-shell .cash-history-document-dialog > header h3 {
+        font-size: 13px;
+    }
+
+    .dashboard-shell .cash-document-zoom-controls button,
+    .dashboard-shell .cash-document-close {
+        width: 40px;
+        height: 40px;
+        min-width: 40px;
+    }
+}
+
+
+/* === DOCUMENTI: ICONE ZOOM === */
+
+.dashboard-shell .cash-document-zoom-controls button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #795025 !important;
+    background: #f7efe4;
+}
+
+.dashboard-shell .cash-document-zoom-controls button:disabled {
+    opacity: .4;
+    cursor: default;
+}
+
+.dashboard-shell .cash-document-close {
+    color: #984343 !important;
+    background: #fff;
+}
+
+
+/* === STORICO: LAYOUT TABLET E DESKTOP === */
+
+@media (min-width: 601px) {
+  .dashboard-shell .cash-closure-history-page
+  .cash-history-item > .cash-history-details {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .dashboard-shell .cash-closure-history-page
+  .cash-history-amounts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    max-width: none;
+    gap: 10px;
+  }
+
+  .dashboard-shell .cash-closure-history-page
+  .cash-history-amounts > p {
+    min-width: 0;
+    max-width: none;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+    font-size: clamp(14px, 1.8vw, 18px) !important;
+  }
+
+  .dashboard-shell .cash-closure-history-page
+  .cash-history-amounts > p:first-child {
+    grid-column: auto;
+  }
+
+  .dashboard-shell .cash-closure-history-page
+  :is(.cash-history-actions, .cash-history-restore) {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* === DOCUMENTI: DIMENSIONI ADATTIVE === */
+
+.dashboard-shell .cash-history-document-dialog {
+    inset: 0;
+    margin: auto;
+    width: fit-content;
+    height: fit-content !important;
+    min-height: 0 !important;
+    max-height: 88dvh;
+    max-width: calc(100vw - 24px);
+    overflow: hidden;
+}
+
+.dashboard-shell .cash-history-document-dialog
+.cash-document-scroll {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: calc(88dvh - 65px);
+    padding: 0 12px 12px;
+    overflow: auto;
+}
+
+.dashboard-shell .cash-history-document-dialog
+button.cash-document-image {
+    height: auto !important;
+    min-height: 0 !important;
+}
+
+.dashboard-shell .cash-history-document-dialog
+.cash-document-image img {
+    display: block;
+    height: auto;
+    object-fit: contain;
+}
+
+.dashboard-shell .cash-history-document-dialog:has(iframe) {
+    width: min(760px, calc(100vw - 24px));
+}
+
+@media (max-width: 600px) {
+    .dashboard-shell .cash-history-document-dialog {
+        min-width: 0;
+    }
+}
+
+/* === DOCUMENTI E STORICO: RIFINITURA CONTROLLI === */
+
+.dashboard-shell .cash-history-filter input[type="radio"] {
+    outline: none !important;
+    box-shadow: none !important;
+    border-radius: 50%;
+}
+
+.dashboard-shell .cash-history-filter label:has(input:focus-visible) {
+    outline: 2px solid #86521d;
+    outline-offset: 3px;
+}
+
+.dashboard-shell .cash-history-document-dialog > header {
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* === DOCUMENTI: ALLINEAMENTO CONTROLLI UNIFORME === */
+
+.dashboard-shell .cash-history-document-dialog > header {
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: flex-end !important;
+    align-items: center !important;
+    gap: 8px !important;
+}
+
+.dashboard-shell .cash-document-zoom-controls {
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: flex-end !important;
+    align-items: center !important;
+    flex: 0 0 auto !important;
+    gap: 8px !important;
+    margin: 0 !important;
+    width: auto !important;
+}
+
+.dashboard-shell .cash-history-document-dialog
+> header button {
+    flex: 0 0 auto !important;
+    margin: 0 !important;
 }

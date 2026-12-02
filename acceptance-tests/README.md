@@ -77,3 +77,24 @@ Implementazione prevista in un branch dedicato.
 
 Il risultato di questa regressione non costituisce
 una nuova esecuzione completa della suite backend.
+
+## Checkpoint audit chiusure - 02/12/2026
+
+Verifiche manuali effettuate nell'ambiente PWA isolato:
+- Revisione, verifica e annullamento della verifica.
+- Scarto e ripristino delle chiusure.
+- Approvazione e annullamento delle chiusure contabilizzate.
+- Storico, filtri, contatori e paginazione.
+- Visualizzazione dei documenti originali e zoom delle immagini.
+- Layout desktop, tablet e smartphone simulati.
+- Corrispondenza tra ricavi della dashboard e database.
+
+Aggiunti 19 casi di regressione backend, di cui 13 dedicati
+alla sicurezza HTTP, oltre a 2 nuovi test frontend.
+
+La generazione permanente dei file originali delle fixture,
+le verifiche su dispositivi fisici e l'estensione delle suite
+Playwright rimangono attivita da completare.
+
+I report locali, gli archivi di audit e i backup non devono
+essere inclusi automaticamente nei commit.

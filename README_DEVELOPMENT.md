@@ -197,3 +197,46 @@ quando il viewport simulato non entra nella finestra.
 Verificare eventuali problemi di scroll anche su dispositivi reali.
 
 Checkpoint intermedio: non pronto per il merge su main.
+
+## Audit chiusure di cassa - checkpoint 02/12/2026
+
+Branch: `feature/responsive-ui`.
+
+Interventi completati:
+- Revisione grafica delle chiusure e dello storico.
+- Paginazione di 10 elementi e schede espandibili su smartphone.
+- Contatori dello storico sincronizzati con i dati restituiti dalle API.
+- Eliminazione delle richieste duplicate durante il cambio filtro.
+- Visualizzatore condiviso dei documenti originali, con caricamento
+  su richiesta, zoom e gestione degli URL blob.
+- Apertura delle immagini dopo il completamento della decodifica.
+- Correzione del layout tablet e smartphone.
+- Consolidamento conservativo del CSS: 23 dichiarazioni ridondanti
+  e una regola vuota eliminate.
+- Verifica grafica conclusiva tramite Chrome DevTools.
+
+Verifiche contabili nell'ambiente PWA di test:
+- Novembre 2026: 61 chiusure contabilizzate, 7 annullate.
+- Ricavi novembre: 168.114,02 euro.
+- Importi annullati esclusi: 23.247,48 euro.
+- Dicembre 2026: una chiusura approvata da 860,00 euro.
+- Corrispondenza verificata tra dashboard e aggregazioni del database.
+
+Test:
+- Frontend: 238 test superati.
+- Backend: 513 test superati nella suite completa precedente.
+- Aggiunti 6 casi di regressione funzionale e 13 casi di sicurezza HTTP,
+  tutti superati nelle rispettive suite mirate.
+- Totale backend atteso nella prossima esecuzione completa: 532.
+- Build frontend completata correttamente.
+
+Attivita residue:
+- Verifica finale delle suite e delle motivazioni dei test saltati.
+- Verifica su dispositivi fisici e anteprima PDF.
+- Generazione permanente dei documenti originali delle fixture.
+- Approfondimento dei warning delle dipendenze backend.
+- Ottimizzazione del bundle JavaScript.
+- Riorganizzazione architetturale del CSS in una fase dedicata.
+- Completamento dell'audit delle altre funzionalita applicative.
+
+Il checkpoint non autorizza il merge su main.

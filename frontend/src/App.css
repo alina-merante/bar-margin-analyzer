@@ -5209,7 +5209,7 @@ body {
   line-height: 1.5;
 }
 
-.cash-history-item > div:nth-child(2) {
+.cash-history-item > .cash-history-amounts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
@@ -5219,7 +5219,7 @@ body {
   background: #fff;
 }
 
-.cash-history-item > div:nth-child(2) p {
+.cash-history-item > .cash-history-amounts p {
   display: grid;
   gap: 4px;
   font-size: 17px;
@@ -5227,7 +5227,7 @@ body {
   color: var(--espresso);
 }
 
-.cash-history-item > div:nth-child(2) strong {
+.cash-history-item > .cash-history-amounts strong {
   font-size: 12px;
   font-weight: 600;
   color: var(--text-soft);
@@ -5307,7 +5307,7 @@ body {
     border-radius: 18px;
   }
 
-  .cash-history-item > div:nth-child(2) {
+  .cash-history-item > .cash-history-amounts {
     grid-template-columns: 1fr;
   }
 

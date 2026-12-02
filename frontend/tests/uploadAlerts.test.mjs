@@ -279,7 +279,7 @@ test("review displays the receipt subtotal and count without presenting it as th
   assert.match(html, /Numero scontrini/);
   assert.match(html, /value="25"/);
   assert.match(html, /Numero chiusura/);
-  assert.match(html, /Rielabora OCR/);
+  assert.match(html, /Rileggi documento/);
 });
 
 test("reprocess comparison shows previous manual values and new OCR values before confirmation", () => {
@@ -306,8 +306,8 @@ test("review displays translated warnings rather than OCR codes", () => {
       ocr_values: {}, document: { original_filename: "report.png", file_url: "" },
     }],
   });
-  assert.match(html, /Totale complessivo: non rilevato/);
-  assert.match(html, /Numero chiusura: non rilevato/);
+  assert.match(html, /Totale complessivo: dato non trovato nel documento/);
+  assert.match(html, /Numero chiusura: dato non trovato nel documento/);
   assert.doesNotMatch(html, /total_amount:missing|closure_number:missing/);
 });
 

@@ -1,27 +1,7 @@
 import { useEffect, useState } from "react";
-import { useTenantApi, useProtectedFiles } from "../ApiContext";
+import { useTenantApi } from "../ApiContext";
+import CashDocumentViewer from "../components/CashDocumentViewer";
 
-function HistoryDocumentLink({ fileUrl }) {
-  const original = useProtectedFiles([fileUrl]);
-  const url = original.urls[0];
-
-  if (!url) return null;
-
-  return (
-    <a className="cash-review-document-link"
-       href={url}
-       target="_blank"
-       rel="noopener noreferrer">
-      <svg width="17" height="17" viewBox="0 0 24 24"
-           fill="none" stroke="currentColor"
-           strokeWidth="1.7" aria-hidden="true">
-        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
-        <circle cx="12" cy="12" r="3"/>
-      </svg>
-      Visualizza documento
-    </a>
-  );
-}
 
 function formatAmount(value) {
   if (value === null || value === undefined) return "—";
@@ -53,12 +33,7 @@ export default function CashClosureHistoryPage({
   onHistoryChanged,
 }) {
   const api = useTenantApi();
-  const [state, setState] = useState({
-    key: "",
-    items: [],
-    loading: true,
-    error: "",
-  });
+  const [historyData, setHistoryData] = useState({});
 
   const [annulment, setAnnulment] = useState({
     id: null,
@@ -69,7 +44,6 @@ export default function CashClosureHistoryPage({
   });
 
   const [filter, setFilter] = useState("history");
-  const [historyCounts, setHistoryCounts] = useState(null);
   const [page, setPage] = useState(1);
   const [expandedItems, setExpandedItems] = useState({});
   const [restoreBusy, setRestoreBusy] = useState(false);
@@ -167,98 +141,86 @@ export default function CashClosureHistoryPage({
     }
   }
 
-  useEffect(() => {
-    let active = true;
-
-    async function load() {
-      try {
-        const response = await api.fetch(
-          filter === "discarded"
-            ? "/api/cash-closures/discarded"
-            : `/api/cash-closures/history?month=${encodeURIComponent(month)}`
-        );
-
-        if (!response.ok) {
-          throw new Error(`Impossibile caricare lo storico (${response.status}).`);
-        }
-
-        const data = await response.json();
-
-        if (active) {
-          setState({
-            key,
-            items: Array.isArray(data) ? data : [],
-            loading: false,
-            error: "",
-          });
-        }
-      } catch (error) {
-        if (active) {
-          setState({
-            key,
-            items: [],
-            loading: false,
-            error: error.message || "Errore nel caricamento dello storico.",
-          });
-        }
-      }
-    }
-
-    load();
-
-    return () => {
-      active = false;
-    };
-  }, [api, month, activeBarId, key, refresh, filter]);
-
   const countKey = `${activeBarId}:${month}`;
 
   useEffect(() => {
     let active = true;
 
-    async function loadCounts() {
-      const results = await Promise.allSettled([
-        api.fetch(`/api/cash-closures/history?month=${encodeURIComponent(month)}`)
-          .then(async (response) => {
-            if (!response.ok) throw new Error();
-            const data = await response.json();
-            if (!Array.isArray(data)) throw new Error();
-            return data.length;
-          }),
-        api.fetch("/api/cash-closures/discarded")
-          .then(async (response) => {
-            if (!response.ok) throw new Error();
-            const data = await response.json();
-            if (!Array.isArray(data)) throw new Error();
-            return data.length;
-          }),
-      ]);
+    async function load(kind, endpoint) {
+      let result;
+
+      try {
+        const response = await api.fetch(endpoint);
+
+        if (!response.ok) {
+          throw new Error(
+            `Impossibile caricare lo storico (${response.status}).`
+          );
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data)) {
+          throw new Error("Risposta dello storico non valida.");
+        }
+
+        result = {
+          items: data,
+          loading: false,
+          error: "",
+        };
+      } catch (error) {
+        result = {
+          items: [],
+          loading: false,
+          error: error.message || "Errore nel caricamento dello storico.",
+        };
+      }
 
       if (active) {
-        setHistoryCounts({
+        setHistoryData(previous => ({
+          ...(previous.key === countKey &&
+              previous.refresh === refresh &&
+              previous.api === api ? previous : {}),
           key: countKey,
           refresh,
-          history: results[0].status === "fulfilled"
-            ? results[0].value : null,
-          discarded: results[1].status === "fulfilled"
-            ? results[1].value : null,
-        });
+          api,
+          [kind]: result,
+        }));
       }
     }
 
-    loadCounts();
-    return () => { active = false; };
+    load(
+      "history",
+      `/api/cash-closures/history?month=${encodeURIComponent(month)}`
+    );
+
+    load("discarded", "/api/cash-closures/discarded");
+
+    return () => {
+      active = false;
+    };
   }, [api, month, activeBarId, countKey, refresh]);
 
-  const counts =
-    historyCounts?.key === countKey &&
-    historyCounts?.refresh === refresh
-      ? historyCounts
-      : null;
+  const data =
+    historyData.key === countKey &&
+    historyData.refresh === refresh &&
+    historyData.api === api
+      ? historyData
+      : {};
 
-  const current = state.key === key
-    ? state
-    : { key, items: [], loading: true, error: "" };
+  const counts = {
+    history: data.history && !data.history.error
+      ? data.history.items.length : null,
+    discarded: data.discarded && !data.discarded.error
+      ? data.discarded.items.length : null,
+  };
+
+  const current = data[filter] || {
+    items: [],
+    loading: true,
+    error: "",
+  };
 
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(current.items.length / pageSize));
@@ -328,12 +290,6 @@ export default function CashClosureHistoryPage({
               <button
                 type="button"
                 onClick={() => {
-                  setState({
-                    key,
-                    items: [],
-                    loading: true,
-                    error: "",
-                  });
                   setRefresh((value) => value + 1);
                 }}
               >
@@ -401,7 +357,7 @@ export default function CashClosureHistoryPage({
 
                   {item.document?.file_url && (
                     <div className="cash-history-document">
-                      <HistoryDocumentLink fileUrl={item.document.file_url} />
+                      <CashDocumentViewer fileUrl={item.document.file_url} />
                     </div>
                   )}
 
@@ -456,7 +412,7 @@ export default function CashClosureHistoryPage({
                         <div className="cash-history-annul-form">
                           <p>
                             La chiusura sarà esclusa dalla contabilizzazione.
-                            Indica il motivo dell'annullamento.
+
                           </p>
                           <label>
                             Motivo dell'annullamento

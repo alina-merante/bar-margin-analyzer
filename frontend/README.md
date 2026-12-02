@@ -115,3 +115,25 @@ i dati contabili del database.
 - Tabelle adattive tramite container queries.
 - Storico documenti e chiusure con layout compatto.
 - Filtri di revisione accessibili anche senza legenda visibile.
+
+## Revisione e storico delle chiusure di cassa
+
+Le pagine di revisione e storico utilizzano schede responsive,
+formattazione italiana degli importi e paginazione di 10 elementi.
+
+Su smartphone le schede sono espandibili; su tablet e desktop
+i dettagli sono direttamente visibili.
+
+Il componente condiviso `src/components/CashDocumentViewer.jsx`
+gestisce la visualizzazione protetta dei documenti originali,
+il caricamento su richiesta e lo zoom delle immagini.
+
+Lo storico distingue chiusure approvate, annullate e scartate.
+Gli importi non contabilizzati utilizzano uno stile neutro.
+
+Le richieste dello storico e delle chiusure scartate alimentano
+sia gli elenchi sia i relativi contatori, senza ripetere il
+caricamento al semplice cambio filtro.
+
+Il consolidamento CSS del 02/12/2026 e conservativo:
+una riorganizzazione completa rimane un'attivita separata.
