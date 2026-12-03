@@ -98,3 +98,17 @@ Playwright rimangono attivita da completare.
 
 I report locali, gli archivi di audit e i backup non devono
 essere inclusi automaticamente nei commit.
+
+### Checkpoint UI Fatture e Caricamenti
+
+Verifiche grafiche preliminari effettuate tramite browser e simulatori.
+
+Verifiche ancora da completare:
+- Anteprima fatture con allegati PDF e immagini.
+- Associazione e rimozione effettiva dei pagamenti.
+- Eliminazione documenti e fatture con verifica dei permessi.
+- Paginazione e filtri dello storico dei caricamenti.
+- Accessibilita da tastiera e verifica su dispositivi fisici.
+- Redesign ibrido della pagina Caricamenti.
+
+Il checkpoint non costituisce accettazione funzionale completa.

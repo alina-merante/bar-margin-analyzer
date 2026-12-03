@@ -137,3 +137,15 @@ caricamento al semplice cambio filtro.
 
 Il consolidamento CSS del 02/12/2026 e conservativo:
 una riorganizzazione completa rimane un'attivita separata.
+
+### Fatture e Caricamenti - checkpoint responsive
+
+Le fatture utilizzano un'azione Pagamenti centralizzata, con
+visualizzazione degli importi pagati e residui e finestre
+di conferma dedicate.
+
+Lo storico dei caricamenti mostra fino a 10 documenti per pagina,
+con conteggio dei risultati filtrati e navigazione tra le pagine.
+
+I test delle etichette e delle azioni sono aggiornati alla nuova UI.
+Il redesign ibrido della pagina Caricamenti non e ancora implementato.

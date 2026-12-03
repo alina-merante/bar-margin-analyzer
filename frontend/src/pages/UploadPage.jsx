@@ -1138,6 +1138,7 @@ export default function UploadPage({
   };
 
   const [activeHistoryTab, setActiveHistoryTab] = useState("all");
+  const [historyPage, setHistoryPage] = useState(1);
   const [cashClosureFilter, setCashClosureFilter] = useState("month");
   const [selectedOtherDocument, setSelectedOtherDocument] = useState(null);
   const [selectedInvoiceWithoutDocument, setSelectedInvoiceWithoutDocument] = useState(null);
@@ -1271,6 +1272,25 @@ export default function UploadPage({
     return historyEntries.filter((entry) => entry.tab === activeHistoryTab);
   }, [activeHistoryTab, historyEntries]);
 
+  const historyPageSize = 10;
+  const historyPageCount = Math.max(
+    1, Math.ceil(visibleHistoryEntries.length / historyPageSize)
+  );
+  const currentHistoryPage = Math.min(historyPage, historyPageCount);
+  const historyStart = (currentHistoryPage - 1) * historyPageSize;
+
+  const paginatedHistoryEntries = visibleHistoryEntries.slice(
+    historyStart, historyStart + historyPageSize
+  );
+
+  useEffect(() => {
+    setHistoryPage(1);
+  }, [activeHistoryTab, historyEntries]);
+
+  useEffect(() => {
+    setHistoryPage((page) => Math.min(page, historyPageCount));
+  }, [historyPageCount]);
+
 function openHistoryEntry(entry) {
   if (entry.kind === "invoice") {
     const invoice = entry.raw;
@@ -1380,24 +1400,23 @@ if (uploaded) setActiveHistoryTab("other");
   return (
     <main className="main upload-page">
       <section className="upload-hero">
-        <h1 className="upload-page-title">Carica Documenti ⬆️</h1>
-        <p className="upload-page-subtitle"></p>
+        <h1 className="upload-page-title">Carica documenti</h1>
+
       </section>
 
       {(canUploadCash || canUploadDocuments) ? (
       <section className="upload-section">
-        <div className="upload-section-label">⚡ Operazioni quotidiane</div>
+        <div className="upload-section-label">Operazioni quotidiane</div>
 
         <div className="upload-primary-grid">
           {canUploadCash ? (
           <article className="upload-doc-card warm">
             <div className="upload-doc-head">
-              <div className="upload-doc-icon">🧾</div>
+              <div className="upload-doc-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM9 9h6M9 13h6"/></svg></div>
               <div>
                 <h2 className="upload-doc-title">Cassa giornaliera</h2>
                 <p className="upload-doc-text">
-                  Export giornaliero dal registratore di cassa. Caricalo ogni
-                  sera dopo la chiusura.
+                  Carica il riepilogo del registratore dopo la chiusura giornaliera.
                 </p>
               </div>
             </div>
@@ -1406,6 +1425,7 @@ if (uploaded) setActiveHistoryTab("other");
               <span className="upload-doc-tag">PDF</span>
               <span className="upload-doc-tag">Immagine</span>
               <span className="upload-doc-tag">CSV/Excel</span>
+              <span className="upload-doc-tag">TXT</span>
             </div>
 
             <input
@@ -1431,10 +1451,10 @@ if (uploaded) setActiveHistoryTab("other");
                 document.getElementById("daily-cash-upload-input")?.click();
               }}
             >
-              <div className="upload-dropzone-icon">📂</div>
-              <div className="upload-dropzone-title">Trascina export cassa</div>
+              <div className="upload-dropzone-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M3 16v5h18v-5"/></svg></div>
+              <div className="upload-dropzone-title">Carica chiusura di cassa</div>
               <div className="upload-dropzone-sub">
-                oppure <span>clicca per selezionare</span>
+                Seleziona un file
               </div>
             </div>
             <CameraCapture
@@ -1448,19 +1468,18 @@ if (uploaded) setActiveHistoryTab("other");
           {canUploadDocuments ? (
           <article className="upload-doc-card cool">
             <div className="upload-doc-head">
-              <div className="upload-doc-icon">🏦</div>
+              <div className="upload-doc-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-6 9 6H3zM5 10v8M10 10v8M14 10v8M19 10v8M3 21h18"/></svg></div>
               <div>
                 <h2 className="upload-doc-title">Movimenti bancari</h2>
                 <p className="upload-doc-text">
-                  Estratto conto o export movimenti dalla banca. Caricalo
-                  settimanalmente o mensilmente.
+                  Carica gli estratti conto e i movimenti bancari.
                 </p>
               </div>
             </div>
 
             <div className="upload-doc-tags">
               <span className="upload-doc-tag">PDF</span>
-              <span className="upload-doc-tag">CSV banca</span>
+              <span className="upload-doc-tag">CSV</span>
               <span className="upload-doc-tag">Excel</span>
             </div>
 
@@ -1478,12 +1497,12 @@ if (uploaded) setActiveHistoryTab("other");
                   e.target.value = "";
                 }}
               />
-              <div className="upload-dropzone-icon">📂</div>
+              <div className="upload-dropzone-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M3 16v5h18v-5"/></svg></div>
               <div className="upload-dropzone-title">
-                Trascina movimenti banca
+                Carica movimenti bancari
               </div>
               <div className="upload-dropzone-sub">
-                oppure <span>clicca per selezionare</span>
+                Seleziona un file
               </div>
             </label>
           </article>
@@ -1565,14 +1584,14 @@ if (uploaded) setActiveHistoryTab("other");
 
       {(canUploadInvoices || canUploadCash || canUploadDocuments) ? (
       <section className="upload-section">
-        <div className="upload-section-label">🧾 Documenti contabili</div>
+        <div className="upload-section-label">Documenti contabili</div>
 
         <div className="upload-secondary-grid">
           {canUploadInvoices ? (
           <article className="upload-mini-card">
-            <div className="upload-mini-icon">🧾</div>
+            <div className="upload-mini-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM9 9h6M9 13h6"/></svg></div>
             <h3>Fatture fornitori</h3>
-            <p>PDF · XML (fatturazione elettronica SDI)</p>
+            <p>PDF · XML SDI · Immagini</p>
 
             <input
               id="invoice-upload-input"
@@ -1597,9 +1616,9 @@ if (uploaded) setActiveHistoryTab("other");
                 document.getElementById("invoice-upload-input")?.click();
               }}
             >
-              <div className="upload-mini-box-icon">📄</div>
+              <div className="upload-mini-box-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8M8 17h8"/></svg></div>
               <div className="upload-mini-box-title">Carica fattura</div>
-              <div className="upload-mini-box-sub">PDF o file XML SDI</div>
+              <div className="upload-mini-box-sub">Seleziona un file</div>
             </div>
             <CameraCapture
               className="upload-camera-btn"
@@ -1611,7 +1630,7 @@ if (uploaded) setActiveHistoryTab("other");
 
           {canUploadCash ? (
           <article className="upload-mini-card">
-            <div className="upload-mini-icon green">📒</div>
+            <div className="upload-mini-icon green"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12 8h4M12 12h4"/></svg></div>
             <h3>Pagamenti in contanti</h3>
             <p>Excel · CSV · PDF</p>
 
@@ -1635,7 +1654,7 @@ if (uploaded) setActiveHistoryTab("other");
                 document.getElementById("cash-document-upload-input")?.click();
               }}
             >
-              <div className="upload-mini-box-icon">📊</div>
+              <div className="upload-mini-box-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3v18h18M8 17v-5M13 17V7M18 17V4"/></svg></div>
               <div className="upload-mini-box-title">Carica prima nota</div>
               <div className="upload-mini-box-sub">
                 Registro entrate e uscite
@@ -1646,7 +1665,7 @@ if (uploaded) setActiveHistoryTab("other");
 
           {canUploadDocuments ? (
           <article className="upload-mini-card">
-            <div className="upload-mini-icon violet">📎</div>
+            <div className="upload-mini-icon violet"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 13l7-7a4 4 0 0 1 6 6L10 23a6 6 0 0 1-8-8L13 4"/></svg></div>
             <h3>Altro documento</h3>
             <p>L'AI lo classifica automaticamente</p>
 
@@ -1670,10 +1689,10 @@ if (uploaded) setActiveHistoryTab("other");
                 document.getElementById("other-document-upload-input")?.click();
               }}
             >
-              <div className="upload-mini-box-icon">📂</div>
+              <div className="upload-mini-box-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M3 16v5h18v-5"/></svg></div>
               <div className="upload-mini-box-title">Carica documento</div>
               <div className="upload-mini-box-sub">
-                Qualsiasi formato supportato
+                Seleziona un file
               </div>
             </div>
 
@@ -1743,6 +1762,10 @@ if (uploaded) setActiveHistoryTab("other");
             </button>
           </div>
 
+          <div className="upload-history-count" aria-live="polite">
+            {visibleHistoryEntries.length} {visibleHistoryEntries.length === 1 ? "documento" : "documenti"}
+          </div>
+
           {visibleHistoryEntries.length ? (
             <div className="upload-history-table">
               <div className="upload-history-table-head other-docs-table">
@@ -1754,7 +1777,7 @@ if (uploaded) setActiveHistoryTab("other");
                 <div>Elimina</div>
               </div>
 
-              {visibleHistoryEntries.map((entry) => (
+              {paginatedHistoryEntries.map((entry) => (
                   <div
                     className="upload-history-table-row other-docs-table"
                     key={entry.id}
@@ -1769,16 +1792,23 @@ if (uploaded) setActiveHistoryTab("other");
                       {entry.subtitle || "-"}
                     </div>
                     <div>{entry.dateLabel}</div>
-                    <div className="upload-history-status">{entry.statusLabel}</div>
+                    <div
+                      className="upload-history-status"
+                      style={entry.statusLabel === "Stato non disponibile"
+                        ? { color: "#78634f" }
+                        : undefined}
+                    >
+                      {entry.statusLabel}
+                    </div>
 
                     <div className="upload-history-action-cell">
                       <button
                         type="button"
-                        className="invoice-icon-btn"
+                        className="upload-history-action view"
                         onClick={() => openHistoryEntry(entry)}
                         title={entry.kind === "invoice" ? "Apri fatture" : "Visualizza documento"}
                       >
-                        👁️
+                        Visualizza
                       </button>
                     </div>
 
@@ -1786,11 +1816,11 @@ if (uploaded) setActiveHistoryTab("other");
                       {canDeleteHistoryEntry(entry) ? (
                         <button
                           type="button"
-                          className="invoice-icon-btn delete"
+                          className="upload-history-action delete"
                           onClick={() => deleteHistoryEntry(entry)}
                           title={entry.kind === "invoice" ? "Elimina fattura" : "Elimina documento"}
                         >
-                          🗑️
+                          Elimina
                         </button>
                       ) : null}
                     </div>
@@ -1799,19 +1829,53 @@ if (uploaded) setActiveHistoryTab("other");
             </div>
           ) : (
             <div className="upload-history-empty">
-              <div className="upload-history-icon">📎</div>
+              <div className="upload-history-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 13l7-7a4 4 0 0 1 6 6L10 23a6 6 0 0 1-8-8L13 4"/></svg></div>
 
               <div>
                 <div className="upload-history-name">
-                  Nessun documento caricato
+                  Nessun documento disponibile
                 </div>
                 <div className="upload-history-meta">
-                  Qui trovi fatture, cassa, banca e altri documenti del mese selezionato.
+                  Nessun risultato per il mese e il filtro selezionati.
                 </div>
               </div>
 
-              <div className="upload-history-status waiting">In attesa</div>
+
             </div>
+          )}
+
+          {historyPageCount > 1 && (
+            <nav className="upload-history-pagination"
+                 aria-label="Paginazione documenti">
+              <span>
+                {historyStart + 1}–{Math.min(
+                  historyStart + historyPageSize,
+                  visibleHistoryEntries.length
+                )} di {visibleHistoryEntries.length}
+              </span>
+
+              <div className="upload-history-page-controls">
+                <button
+                  type="button"
+                  disabled={currentHistoryPage === 1}
+                  onClick={() => setHistoryPage(currentHistoryPage - 1)}
+                >
+                  Precedente
+                </button>
+
+                <span aria-live="polite">
+                  {currentHistoryPage} / {historyPageCount}
+                </span>
+
+                <button
+                  type="button"
+                  disabled={currentHistoryPage === historyPageCount}
+                  onClick={() => setHistoryPage(currentHistoryPage + 1)}
+                >
+                  Successiva
+                </button>
+              </div>
+            </nav>
           )}
         </div>
       </section>

@@ -240,3 +240,21 @@ Attivita residue:
 - Completamento dell'audit delle altre funzionalita applicative.
 
 Il checkpoint non autorizza il merge su main.
+
+### Checkpoint responsive - 3 dicembre 2026
+
+Fatture:
+- Schede e azioni uniformate tra gli stati di pagamento.
+- Gestione centralizzata dei pagamenti e delle associazioni bancarie.
+- Finestre di conferma associazione, rimozione ed eliminazione ridisegnate.
+- Anteprima delle fatture senza allegato uniformata.
+
+Caricamenti:
+- Schede, testi, icone e azioni rivisti.
+- Storico filtrato con paginazione di 10 documenti.
+- Layout adattato a desktop, tablet e smartphone.
+
+Checkpoint intermedio prima del redesign ibrido Premium + SaaS.
+Restano da verificare le anteprime con allegati reali, i flussi
+funzionali completi e il comportamento sui dispositivi fisici.
+Consolidamento CSS e ottimizzazione bundle ancora da completare.

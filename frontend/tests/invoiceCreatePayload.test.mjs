@@ -42,7 +42,7 @@ test("invoice preview keeps the eye action and shows the documentless manual-inv
   assert.match(documentlessPreview, /<h3>Documento non disponibile<\/h3>/);
   assert.match(
     documentlessPreview,
-    /Questa fattura è stata inserita manualmente e non ha un file associato\./
+    /Questa fattura è stata inserita manualmente e non ha un documento allegato\./
   );
   assert.doesNotMatch(documentlessPreview, /🧾|📄/);
   assert.match(cssSource, /\.invoice-preview-modal\.only-document \.invoice-preview-empty\s*\{[\s\S]*?background:\s*#fff/);
