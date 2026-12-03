@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useProtectedFiles } from "../ApiContext";
 
-export default function CashDocumentViewer({ fileUrl }) {
-  const [requestedUrl, setRequestedUrl] = useState(null);
+export default function CashDocumentViewer({ fileUrl, autoOpen = false, onDismiss }) {
+  const [requestedUrl, setRequestedUrl] = useState(autoOpen ? fileUrl : null);
   const [zoomed, setZoomed] = useState(false);
   const dialogRef = useRef(null);
   const triggerRef = useRef(null);
@@ -60,6 +60,7 @@ export default function CashDocumentViewer({ fileUrl }) {
 
   return (
     <div className="cash-history-document-viewer">
+      {!autoOpen && (
       <button
         type="button"
         className="cash-review-document-link"
@@ -79,6 +80,7 @@ export default function CashDocumentViewer({ fileUrl }) {
         </svg>
         Visualizza documento
       </button>
+      )}
 
       <dialog
         ref={dialogRef}
@@ -86,6 +88,7 @@ export default function CashDocumentViewer({ fileUrl }) {
         aria-label="Documento originale"
         onClose={() => {
           setRequestedUrl(null);
+          onDismiss?.();
           setZoomed(false);
           setImageError(false);
           requestAnimationFrame(() => {

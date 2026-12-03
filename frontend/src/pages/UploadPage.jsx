@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 
 import AlertBanner from "../components/AlertBanner.jsx";
 import CameraCapture from "../components/CameraCapture.jsx";
-import { useProtectedFiles } from "../ApiContext";
+import { useProtectedFiles, useTenantApi } from "../ApiContext";
 
 import {
   HISTORY_DATE_KIND_CIVIL,
@@ -22,6 +22,17 @@ import {
   hasMissingCashClosureRequiredFields,
   validateCashClosurePayments,
 } from "../cashClosureReview.js";
+import {
+  filterUploadHistory,
+  formatUploadHistoryCount,
+  getAvailableUploadCategories,
+  getDocumentArchiveStatus,
+  getUploadFileAccept,
+  getUploadFileFormatError,
+  getUploadStatusTone,
+  isCashClosureDocument,
+  paginateUploadHistory,
+} from "../uploadArchive.js";
 
 function formatHistoryEntryDate(value, kind) {
   if (!value) return "Nessun file caricato";
@@ -223,8 +234,7 @@ function DocumentPreview({ document }) {
 
       if (allImagesHaveErrors) {
         return (
-          <div className="document-preview-unavailable">
-            <div>📎</div>
+          <div className="invoice-preview-empty">
             <h3>Anteprima non disponibile</h3>
             <p>Il file originale non è stato trovato. Contatta l'amministratore.</p>
           </div>
@@ -254,8 +264,7 @@ function DocumentPreview({ document }) {
     }
     // Se no preview_url e no file_url, mostra unavailable
     return (
-      <div className="document-preview-unavailable">
-        <div>📎</div>
+      <div className="invoice-preview-empty">
         <h3>Anteprima non disponibile</h3>
         <p>Il documento è stato salvato, ma non è disponibile un'anteprima.</p>
       </div>
@@ -271,8 +280,7 @@ function DocumentPreview({ document }) {
 
       if (allImagesHaveErrors) {
         return (
-          <div className="document-preview-unavailable">
-            <div>📎</div>
+          <div className="invoice-preview-empty">
             <h3>Anteprima non disponibile</h3>
             <p>Il file PDF è stato salvato, ma l'anteprima non è disponibile.</p>
           </div>
@@ -302,8 +310,7 @@ function DocumentPreview({ document }) {
     }
     // Fallback per PDF senza preview
     return (
-      <div className="document-preview-unavailable">
-        <div>📎</div>
+      <div className="invoice-preview-empty">
         <h3>Anteprima non disponibile</h3>
         <p>Il file PDF è stato salvato, ma l'anteprima non è disponibile.</p>
       </div>
@@ -315,7 +322,6 @@ function DocumentPreview({ document }) {
     if (fileUrl) {
       return (
         <div className="document-preview-text-link">
-          <div>📄</div>
           <h3>Documento testuale</h3>
           <p>Questo è un file di testo. Scaricalo per visualizzarne il contenuto.</p>
           <a href={fileUrl} download={document.original_filename} className="document-download-link">
@@ -326,8 +332,7 @@ function DocumentPreview({ document }) {
     }
     // Fallback se no file_url per TXT
     return (
-      <div className="document-preview-unavailable">
-        <div>📄</div>
+      <div className="invoice-preview-empty">
         <h3>Anteprima non disponibile</h3>
         <p>Il file di testo è stato salvato, ma non è più accessibile.</p>
       </div>
@@ -336,8 +341,7 @@ function DocumentPreview({ document }) {
 
   // Fallback per formati non supportati
   return (
-    <div className="document-preview-unavailable">
-      <div>📎</div>
+    <div className="invoice-preview-empty">
       <h3>Anteprima non disponibile</h3>
       <p>Il documento è stato salvato, ma non è disponibile un'anteprima per il formato {documentType || "sconosciuto"}.</p>
       {fileUrl && (
@@ -1111,6 +1115,7 @@ export default function UploadPage({
   documentDeleteError,
 }) {
   const navigate = useNavigate();
+  const api = useTenantApi();
 
   const permissions = new Set(activeBarPermissions);
   const hasPermission = (permission) =>
@@ -1121,15 +1126,17 @@ export default function UploadPage({
     hasPermission("cash_closures.view_all");
 
   const canUploadCash = hasPermission("cash_closures.upload");
-  const canUploadInvoices = hasPermission("invoices.upload");
-  const canUploadDocuments = hasPermission("documents.upload");
+  const availableUploadCategories = getAvailableUploadCategories(
+    activeBarPermissions,
+    isOwner
+  );
 
   const canDeleteHistoryEntry = (entry) => {
     if (entry.kind === "invoice") {
       return hasPermission("invoices.delete") && Boolean(handleDeleteInvoice);
     }
 
-    const isCashDocument = ["cash", "cash_closure"].includes(entry.raw?.section);
+    const isCashDocument = isCashClosureDocument(entry.raw);
     const requiredPermission = isCashDocument
       ? "cash_closures.delete"
       : "documents.delete";
@@ -1137,18 +1144,100 @@ export default function UploadPage({
     return hasPermission(requiredPermission) && Boolean(handleDeleteDocument);
   };
 
-  const [activeHistoryTab, setActiveHistoryTab] = useState("all");
+  const [activeUploadCategory, setActiveUploadCategory] = useState("invoices");
+  const [archiveCategory, setArchiveCategory] = useState("all");
+  const [archiveStatus, setArchiveStatus] = useState("all");
+  const [archiveSearch, setArchiveSearch] = useState("");
   const [historyPage, setHistoryPage] = useState(1);
+  const [cashClosureHistorySnapshot, setCashClosureHistorySnapshot] = useState(null);
   const [cashClosureFilter, setCashClosureFilter] = useState("month");
   const [selectedOtherDocument, setSelectedOtherDocument] = useState(null);
   const [selectedInvoiceWithoutDocument, setSelectedInvoiceWithoutDocument] = useState(null);
   const documentPreviewRef = useRef(null);
+
+  const archiveImageUrl = selectedOtherDocument &&
+    ["PNG", "JPG", "JPEG", "WEBP"].includes(
+      (selectedOtherDocument.document_type || "").toUpperCase()
+    )
+    ? getDocumentFileUrl(selectedOtherDocument)
+    : "";
+
+  const useSharedArchiveViewer =
+    /[.](png|jpe?g|webp)$/i.test(archiveImageUrl);
+
+
   const invoiceWithoutDocumentPreviewRef = useRef(null);
   const [documentToDelete, setDocumentToDelete] = useState(null);
   const [deletingDocument, setDeletingDocument] = useState(false);
-  const [, setLocalDocumentMessage] = useState("");
+  const [localDocumentMessage, setLocalDocumentMessage] = useState("");
+  const cashClosureInputRef = useRef(null);
+  const invoiceInputRef = useRef(null);
+  const bankInputRef = useRef(null);
+  const cashLedgerInputRef = useRef(null);
+  const otherDocumentInputRef = useRef(null);
+
+  const selectedUploadCategory = availableUploadCategories.some(
+    ({ id }) => id === activeUploadCategory
+  )
+    ? activeUploadCategory
+    : availableUploadCategories[0]?.id;
+
+  const cashDocumentKey = useMemo(
+    () => documents
+      .filter((document) => isCashClosureDocument(document))
+      .map((document) => `${document.id}:${document.status}`)
+      .sort()
+      .join(","),
+    [documents]
+  );
 
   useEffect(() => {
+    if (!api || !canViewCashClosures || !month || !cashDocumentKey) return undefined;
+
+    const controller = new AbortController();
+
+    async function loadCashClosureHistory() {
+      try {
+        const response = await api.fetch(
+          `/api/cash-closures/history?month=${encodeURIComponent(month)}`
+        );
+        if (!response.ok) return;
+
+        const history = await response.json();
+        if (!controller.signal.aborted && Array.isArray(history)) {
+          setCashClosureHistorySnapshot({ api, month, history });
+        }
+      } catch (requestError) {
+        if (requestError.name !== "AbortError") return;
+      }
+    }
+
+    loadCashClosureHistory();
+    return () => controller.abort();
+  }, [api, canViewCashClosures, month, cashDocumentKey]);
+
+  const cashClosureStatusByDocument = useMemo(() => {
+    const statuses = new Map();
+    if (!canViewCashClosures) return statuses;
+
+    if (cashClosureHistorySnapshot?.api === api &&
+        cashClosureHistorySnapshot?.month === month) {
+      for (const item of cashClosureHistorySnapshot.history) {
+        statuses.set(String(item.document_id), item.status);
+      }
+    }
+
+    for (const review of cashClosureReviews) {
+      if (review.document?.id && review.status && !statuses.has(String(review.document.id))) {
+        statuses.set(String(review.document.id), review.status);
+      }
+    }
+
+    return statuses;
+  }, [api, canViewCashClosures, cashClosureHistorySnapshot, cashClosureReviews, month]);
+
+  useEffect(() => {
+    if (useSharedArchiveViewer) return undefined;
     if (!selectedOtherDocument && !selectedInvoiceWithoutDocument) return undefined;
 
     function handlePreviewPointerDown(event) {
@@ -1180,10 +1269,24 @@ export default function UploadPage({
   useEffect(() => {
     setSelectedOtherDocument(null);
     setSelectedInvoiceWithoutDocument(null);
-  }, [activeHistoryTab]);
+  }, [archiveCategory]);
 
   const [cashUploadError, setCashUploadError] = useState("");
   const [otherUploadError, setOtherUploadError] = useState("");
+  const [uploadFormatError, setUploadFormatError] = useState("");
+
+  async function handleValidatedUpload(file, category, uploadHandler) {
+    if (!file) return;
+
+    const formatError = getUploadFileFormatError(file, category);
+    if (formatError) {
+      setUploadFormatError(formatError);
+      return;
+    }
+
+    setUploadFormatError("");
+    await uploadHandler(file);
+  }
 
   const uploadWarnings = Array.isArray(documentUploadWarnings)
     ? documentUploadWarnings.filter((warning) => typeof warning === "string" && warning.trim())
@@ -1206,6 +1309,8 @@ export default function UploadPage({
 
   const historyEntries = useMemo(() => {
     const documentEntries = documents.map((document) => {
+      const closureStatus = cashClosureStatusByDocument.get(String(document.id));
+      const isCashDocument = isCashClosureDocument(document, closureStatus);
       const effectiveDate =
         ["bank", "cash", "cash_closure"].includes(document.section)
           ? document.effective_date
@@ -1214,12 +1319,12 @@ export default function UploadPage({
       return {
         id: `document-${document.id}`,
         kind: "document",
-        tab: ["cash", "cash_closure"].includes(document.section) ? "cash" : document.section === "bank" ? "bank" : "other",
+        tab: isCashDocument ? "cash" : document.section === "bank" ? "bank" : "other",
         title: document.original_filename,
         subtitle:
           document.section === "bank"
             ? "Movimenti bancari"
-            : ["cash", "cash_closure"].includes(document.section)
+            : isCashDocument
               ? "Chiusura di cassa"
               : document.category,
         typeLabel: document.document_type,
@@ -1232,17 +1337,10 @@ export default function UploadPage({
                 effectiveDate || document.created_at,
                 effectiveDate ? HISTORY_DATE_KIND_CIVIL : HISTORY_DATE_KIND_TIMESTAMP
               ),
-        statusLabel: ({
-          processed: "Elaborato",
-          pending: "In attesa",
-          processing: "In elaborazione",
-          uploaded: "Caricato",
-          approved: "Approvato",
-          rejected: "Rifiutato",
-          failed: "Elaborazione non riuscita",
-          error: "Errore",
-          annulled: "Annullato",
-        })[document.status] || "Stato non disponibile",
+        statusLabel: getDocumentArchiveStatus(
+          document.status,
+          closureStatus
+        ),
         raw: document,
       };
     });
@@ -1265,31 +1363,45 @@ export default function UploadPage({
     }));
 
     return [...documentEntries, ...invoiceEntries].sort(compareHistoryEntriesDesc);
-  }, [documents, currentMonthInvoices, knownInvoiceCategoryNames]);
+  }, [documents, currentMonthInvoices, knownInvoiceCategoryNames, cashClosureStatusByDocument]);
 
-  const visibleHistoryEntries = useMemo(() => {
-    if (activeHistoryTab === "all") return historyEntries;
-    return historyEntries.filter((entry) => entry.tab === activeHistoryTab);
-  }, [activeHistoryTab, historyEntries]);
+  const availableArchiveStatuses = useMemo(
+    () => [...new Set(historyEntries.map((entry) => entry.statusLabel))],
+    [historyEntries]
+  );
+  const selectedArchiveStatus = availableArchiveStatuses.includes(archiveStatus)
+    ? archiveStatus
+    : "all";
+
+  const filteredHistoryEntries = useMemo(
+    () => filterUploadHistory(historyEntries, {
+      query: archiveSearch,
+      category: archiveCategory,
+      status: selectedArchiveStatus,
+    }),
+    [historyEntries, archiveSearch, archiveCategory, selectedArchiveStatus]
+  );
 
   const historyPageSize = 10;
-  const historyPageCount = Math.max(
-    1, Math.ceil(visibleHistoryEntries.length / historyPageSize)
+  const historyPagination = paginateUploadHistory(
+    filteredHistoryEntries,
+    historyPage,
+    historyPageSize
   );
-  const currentHistoryPage = Math.min(historyPage, historyPageCount);
-  const historyStart = (currentHistoryPage - 1) * historyPageSize;
-
-  const paginatedHistoryEntries = visibleHistoryEntries.slice(
-    historyStart, historyStart + historyPageSize
-  );
+  const {
+    currentPage: currentHistoryPage,
+    pageCount: historyPageCount,
+    startIndex: historyStart,
+    entries: paginatedHistoryEntries,
+  } = historyPagination;
 
   useEffect(() => {
     setHistoryPage(1);
-  }, [activeHistoryTab, historyEntries]);
+  }, [month, archiveSearch, archiveCategory, archiveStatus]);
 
   useEffect(() => {
-    setHistoryPage((page) => Math.min(page, historyPageCount));
-  }, [historyPageCount]);
+    if (historyPage !== currentHistoryPage) setHistoryPage(currentHistoryPage);
+  }, [historyPage, currentHistoryPage]);
 
 function openHistoryEntry(entry) {
   if (entry.kind === "invoice") {
@@ -1376,7 +1488,7 @@ async function confirmDeleteDocument() {
   }
 
 const uploaded = await handleGenericDocumentUpload(file, "cash");
-if (uploaded) setActiveHistoryTab("cash");
+if (uploaded) setArchiveCategory("cash");
 }
 
 async function handleOtherDocument(file) {
@@ -1394,132 +1506,263 @@ async function handleOtherDocument(file) {
   }
 
 const uploaded = await handleGenericDocumentUpload(file, "other");
-if (uploaded) setActiveHistoryTab("other");
+if (uploaded) setArchiveCategory("other");
 }
 
   return (
-    <main className="main upload-page">
-      <section className="upload-hero">
+    <main className="main upload-page upload-redesign">
+      <header className="upload-redesign-heading">
         <h1 className="upload-page-title">Carica documenti</h1>
+      </header>
 
-      </section>
+      {canUploadCash ? (
+        <section className="upload-daily-panel" aria-labelledby="daily-cash-title">
+          <div className="upload-daily-copy">
+            <p className="upload-eyebrow">Operazione quotidiana</p>
+            <h2 id="daily-cash-title">Cassa giornaliera</h2>
+            <p>Carica il riepilogo di fine giornata.</p>
+          </div>
 
-      {(canUploadCash || canUploadDocuments) ? (
-      <section className="upload-section">
-        <div className="upload-section-label">Operazioni quotidiane</div>
-
-        <div className="upload-primary-grid">
-          {canUploadCash ? (
-          <article className="upload-doc-card warm">
-            <div className="upload-doc-head">
-              <div className="upload-doc-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM9 9h6M9 13h6"/></svg></div>
-              <div>
-                <h2 className="upload-doc-title">Cassa giornaliera</h2>
-                <p className="upload-doc-text">
-                  Carica il riepilogo del registratore dopo la chiusura giornaliera.
-                </p>
-              </div>
-            </div>
-
-            <div className="upload-doc-tags">
-              <span className="upload-doc-tag">PDF</span>
-              <span className="upload-doc-tag">Immagine</span>
-              <span className="upload-doc-tag">CSV/Excel</span>
-              <span className="upload-doc-tag">TXT</span>
-            </div>
-
-            <input
-              id="daily-cash-upload-input"
-              type="file"
-              accept=".csv,.xlsx,.xls,.txt,.pdf,.jpg,.jpeg,.png,.webp"
-              hidden
-              onClick={(event) => event.stopPropagation()}
-              onChange={async (event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-
-                if (!file) return;
-
-                await handleCashDocument(file);
-              }}
-            />
-
-            <div
-              className="upload-dropzone"
-              onClick={(event) => {
-                event.stopPropagation();
-                document.getElementById("daily-cash-upload-input")?.click();
-              }}
+          <input
+            ref={cashClosureInputRef}
+            id="daily-cash-upload-input"
+            className="upload-redesign-file-input"
+            aria-hidden="true"
+            tabIndex={-1}
+            type="file"
+            accept={getUploadFileAccept("daily-cash")}
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) {
+                await handleValidatedUpload(file, "daily-cash", handleCashDocument);
+              }
+            }}
+          />
+          <div className="upload-daily-actions">
+            <button
+              type="button"
+              className="upload-button-primary"
+              onClick={() => cashClosureInputRef.current?.click()}
             >
-              <div className="upload-dropzone-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M3 16v5h18v-5"/></svg></div>
-              <div className="upload-dropzone-title">Carica chiusura di cassa</div>
-              <div className="upload-dropzone-sub">
-                Seleziona un file
-              </div>
-            </div>
+              Carica chiusura
+            </button>
             <CameraCapture
-              className="upload-camera-btn"
+              className="upload-button-secondary"
               label="Scatta foto chiusura di cassa"
-              onCapture={handleCashDocument}
+              buttonText="Scatta foto"
+              onCapture={(file) => handleValidatedUpload(file, "daily-cash", handleCashDocument)}
             />
-          </article>
-          ) : null}
+          </div>
+        </section>
+      ) : null}
 
-          {canUploadDocuments ? (
-          <article className="upload-doc-card cool">
-            <div className="upload-doc-head">
-              <div className="upload-doc-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-6 9 6H3zM5 10v8M10 10v8M14 10v8M19 10v8M3 21h18"/></svg></div>
-              <div>
-                <h2 className="upload-doc-title">Movimenti bancari</h2>
-                <p className="upload-doc-text">
-                  Carica gli estratti conto e i movimenti bancari.
-                </p>
-              </div>
-            </div>
+      {availableUploadCategories.length > 0 ? (
+        <section className="upload-other-panel" aria-labelledby="other-upload-title">
+          <h2 id="other-upload-title">Carica altri documenti</h2>
+          <div className="upload-category-tabs" role="tablist" aria-label="Tipo di documento">
+            {availableUploadCategories.map((category) => (
+              <button
+                key={category.id}
+                id={`upload-tab-${category.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selectedUploadCategory === category.id}
+                aria-controls="upload-category-panel"
+                tabIndex={selectedUploadCategory === category.id ? 0 : -1}
+                className="upload-category-tab"
+                onClick={() => setActiveUploadCategory(category.id)}
+                onKeyDown={(event) => {
+                  const tabs = Array.from(
+                    event.currentTarget.parentElement.querySelectorAll('[role="tab"]')
+                  );
+                  const currentIndex = tabs.indexOf(event.currentTarget);
+                  let nextIndex;
 
-            <div className="upload-doc-tags">
-              <span className="upload-doc-tag">PDF</span>
-              <span className="upload-doc-tag">CSV</span>
-              <span className="upload-doc-tag">Excel</span>
-            </div>
-
-            <label className="upload-dropzone">
-              <input
-                type="file"
-                accept=".csv,.xlsx,.xls,.pdf"
-                hidden
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (file) {
-                    await handleUpload(file, "bank");
-                    setActiveHistoryTab("bank");
+                  if (event.key === "ArrowRight") {
+                    nextIndex = (currentIndex + 1) % tabs.length;
+                  } else if (event.key === "ArrowLeft") {
+                    nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+                  } else if (event.key === "Home") {
+                    nextIndex = 0;
+                  } else if (event.key === "End") {
+                    nextIndex = tabs.length - 1;
+                  } else {
+                    return;
                   }
-                  e.target.value = "";
-                }}
-              />
-              <div className="upload-dropzone-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M3 16v5h18v-5"/></svg></div>
-              <div className="upload-dropzone-title">
-                Carica movimenti bancari
-              </div>
-              <div className="upload-dropzone-sub">
-                Seleziona un file
-              </div>
-            </label>
-          </article>
-          ) : null}
-        </div>
 
-        <div className="upload-feedback-area">
+                  event.preventDefault();
+                  tabs[nextIndex]?.focus();
+                  tabs[nextIndex]?.click();
+                }}
+              >
+                {category.label}
+              </button>
+            ))}
+          </div>
+
+          <div
+            id="upload-category-panel"
+            className="upload-category-panel"
+            role="tabpanel"
+            aria-labelledby={`upload-tab-${selectedUploadCategory}`}
+            tabIndex={0}
+          >
+            {selectedUploadCategory === "invoices" ? (
+              <>
+                <div>
+
+                </div>
+                <input
+                  ref={invoiceInputRef}
+                  id="invoice-upload-input"
+                  className="upload-redesign-file-input"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  type="file"
+                  accept={getUploadFileAccept("invoices")}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) {
+                      handleValidatedUpload(file, "invoices", uploadInvoiceAndGoToInvoices);
+                    }
+                  }}
+                />
+                <div className="upload-category-actions">
+                  <button
+                    type="button"
+                    className="upload-button-primary"
+                    onClick={() => invoiceInputRef.current?.click()}
+                  >
+                    Seleziona file
+                  </button>
+                  <CameraCapture
+                    className="upload-button-secondary"
+                    label="Scatta foto fattura"
+                    buttonText="Scatta foto"
+                    onCapture={(file) => handleValidatedUpload(file, "invoices", uploadInvoiceAndGoToInvoices)}
+                  />
+                </div>
+              </>
+            ) : null}
+
+            {selectedUploadCategory === "bank" ? (
+              <>
+                <div>
+
+                </div>
+                <input
+                  ref={bankInputRef}
+                  id="bank-upload-input"
+                  className="upload-redesign-file-input"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  type="file"
+                  accept={getUploadFileAccept("bank")}
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (!file) return;
+                    await handleValidatedUpload(file, "bank", async (selectedFile) => {
+                      await handleUpload(selectedFile, "bank");
+                      setArchiveCategory("bank");
+                    });
+                  }}
+                />
+                <div className="upload-category-actions">
+                  <button
+                    type="button"
+                    className="upload-button-primary"
+                    onClick={() => bankInputRef.current?.click()}
+                  >
+                    Seleziona file
+                  </button>
+                </div>
+              </>
+            ) : null}
+
+            {selectedUploadCategory === "cash-ledger" ? (
+              <>
+                <div>
+
+                </div>
+                <input
+                  ref={cashLedgerInputRef}
+                  id="cash-document-upload-input"
+                  className="upload-redesign-file-input"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  type="file"
+                  accept={getUploadFileAccept("cash-ledger")}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) {
+                      handleValidatedUpload(file, "cash-ledger", handleCashDocument);
+                    }
+                  }}
+                />
+                <div className="upload-category-actions">
+                  <button
+                    type="button"
+                    className="upload-button-primary"
+                    onClick={() => cashLedgerInputRef.current?.click()}
+                  >
+                    Seleziona file
+                  </button>
+                </div>
+              </>
+            ) : null}
+
+            {selectedUploadCategory === "other" ? (
+              <>
+                <div>
+                  <p>Il documento verrà classificato automaticamente.</p>
+                </div>
+                <input
+                  ref={otherDocumentInputRef}
+                  id="other-document-upload-input"
+                  className="upload-redesign-file-input"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  type="file"
+                  accept={getUploadFileAccept("other")}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) {
+                      handleValidatedUpload(file, "other", handleOtherDocument);
+                    }
+                  }}
+                />
+                <div className="upload-category-actions">
+                  <button
+                    type="button"
+                    className="upload-button-primary"
+                    onClick={() => otherDocumentInputRef.current?.click()}
+                  >
+                    Seleziona file
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {(uploading || documentUploading || uploadMessage || uploadError || uploadFormatError ||
+        documentUploadMessage || uploadWarnings.length > 0 || documentUploadError ||
+        documentDeleteError || cashUploadError || otherUploadError || localDocumentMessage) ? (
+        <section className="upload-feedback-area" aria-label="Esito dei caricamenti">
           {uploading || documentUploading ? (
             <p className="upload-feedback">Caricamento in corso...</p>
           ) : null}
-
           {uploadMessage ? (
             <AlertBanner variant="success" onClose={() => dismiss("uploadMessage")}>
               {formatUploadMessage(uploadMessage)}
             </AlertBanner>
           ) : null}
-
           {uploadError ? (
             <AlertBanner
               variant={uploadError.variant}
@@ -1529,25 +1772,29 @@ if (uploaded) setActiveHistoryTab("other");
               {uploadError.message}
             </AlertBanner>
           ) : null}
-
+          {uploadFormatError ? (
+            <AlertBanner
+              variant="error"
+              title="Formato file non supportato"
+              onClose={() => setUploadFormatError("")}
+            >
+              {uploadFormatError}
+            </AlertBanner>
+          ) : null}
           {documentUploadMessage ? (
             <AlertBanner variant="success" onClose={() => dismiss("documentMessage")}>
               {documentUploadMessage}
             </AlertBanner>
           ) : null}
-
           {uploadWarnings.length > 0 ? (
             <AlertBanner
               variant="warning"
               title="Controlla i dati letti"
               onClose={() => dismiss("documentWarnings")}
             >
-              {uploadWarnings.map((warning) => (
-                <div key={warning}>{warning}</div>
-              ))}
+              {uploadWarnings.map((warning) => <div key={warning}>{warning}</div>)}
             </AlertBanner>
           ) : null}
-
           {documentUploadError ? (
             <AlertBanner
               variant={documentUploadError.variant}
@@ -1557,7 +1804,6 @@ if (uploaded) setActiveHistoryTab("other");
               {documentUploadError.message}
             </AlertBanner>
           ) : null}
-
           {documentDeleteError ? (
             <AlertBanner
               variant="error"
@@ -1567,337 +1813,201 @@ if (uploaded) setActiveHistoryTab("other");
               {documentDeleteError}
             </AlertBanner>
           ) : null}
-
           {cashUploadError ? (
-            <AlertBanner
-              variant="error"
-              title="File troppo grande"
-              onClose={() => setCashUploadError("")}
-            >
+            <AlertBanner variant="error" title="File troppo grande" onClose={() => setCashUploadError("")}>
               {cashUploadError}
             </AlertBanner>
           ) : null}
-
-        </div>
-      </section>
+          {otherUploadError ? (
+            <AlertBanner variant="error" title="File troppo grande" onClose={() => setOtherUploadError("")}>
+              {otherUploadError}
+            </AlertBanner>
+          ) : null}
+          {localDocumentMessage ? (
+            <AlertBanner variant="error" title="Caricamento non riuscito" onClose={() => setLocalDocumentMessage("")}>
+              {localDocumentMessage}
+            </AlertBanner>
+          ) : null}
+        </section>
       ) : null}
 
-      {(canUploadInvoices || canUploadCash || canUploadDocuments) ? (
-      <section className="upload-section">
-        <div className="upload-section-label">Documenti contabili</div>
+      <section className="upload-archive" aria-labelledby="upload-archive-title">
+        <header className="upload-archive-header">
+          <h2 id="upload-archive-title">Archivio documenti</h2>
+          <p aria-live="polite">{formatUploadHistoryCount(filteredHistoryEntries.length)}</p>
+        </header>
 
-        <div className="upload-secondary-grid">
-          {canUploadInvoices ? (
-          <article className="upload-mini-card">
-            <div className="upload-mini-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM9 9h6M9 13h6"/></svg></div>
-            <h3>Fatture fornitori</h3>
-            <p>PDF · XML SDI · Immagini</p>
-
+        <div className="upload-archive-filters">
+          <label className="upload-archive-search">
+            <span>Cerca nell’archivio</span>
             <input
-              id="invoice-upload-input"
-              type="file"
-              accept=".pdf,.jpg,.jpeg,.png,.xml,.webp,.heic,.heif"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-
-                if (file) {
-                  uploadInvoiceAndGoToInvoices(file);
-                }
-
-                event.target.value = "";
-              }}
+              id="upload-archive-search"
+              name="upload-archive-search"
+              type="search"
+              value={archiveSearch}
+              placeholder="Documento, fornitore o numero fattura"
+              onChange={(event) => setArchiveSearch(event.target.value)}
             />
-
-            <div
-              className="upload-mini-box"
-              onClick={(event) => {
-                event.stopPropagation();
-                document.getElementById("invoice-upload-input")?.click();
-              }}
+          </label>
+          <label>
+            <span>Categoria</span>
+            <select
+              id="upload-archive-category"
+              name="upload-archive-category"
+              value={archiveCategory}
+              onChange={(event) => setArchiveCategory(event.target.value)}
             >
-              <div className="upload-mini-box-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8M8 17h8"/></svg></div>
-              <div className="upload-mini-box-title">Carica fattura</div>
-              <div className="upload-mini-box-sub">Seleziona un file</div>
-            </div>
-            <CameraCapture
-              className="upload-camera-btn"
-              label="Scatta foto fattura"
-              onCapture={uploadInvoiceAndGoToInvoices}
-            />
-          </article>
-          ) : null}
-
-          {canUploadCash ? (
-          <article className="upload-mini-card">
-            <div className="upload-mini-icon green"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12 8h4M12 12h4"/></svg></div>
-            <h3>Pagamenti in contanti</h3>
-            <p>Excel · CSV · PDF</p>
-
-            <input
-              id="cash-document-upload-input"
-              type="file"
-              accept=".csv,.xlsx,.xls,.pdf"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-
-                handleCashDocument(file);
-                event.target.value = "";
-              }}
-            />
-
-            <div
-              className="upload-mini-box"
-              onClick={(event) => {
-                event.stopPropagation();
-                document.getElementById("cash-document-upload-input")?.click();
-              }}
+              <option value="all">Tutte le categorie</option>
+              <option value="invoices">Fatture</option>
+              <option value="cash">Cassa</option>
+              <option value="bank">Banca</option>
+              <option value="other">Altro</option>
+            </select>
+          </label>
+          <label>
+            <span>Stato</span>
+            <select
+              id="upload-archive-status"
+              name="upload-archive-status"
+              value={selectedArchiveStatus}
+              onChange={(event) => setArchiveStatus(event.target.value)}
             >
-              <div className="upload-mini-box-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3v18h18M8 17v-5M13 17V7M18 17V4"/></svg></div>
-              <div className="upload-mini-box-title">Carica prima nota</div>
-              <div className="upload-mini-box-sub">
-                Registro entrate e uscite
-              </div>
-            </div>
-          </article>
-          ) : null}
-
-          {canUploadDocuments ? (
-          <article className="upload-mini-card">
-            <div className="upload-mini-icon violet"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 13l7-7a4 4 0 0 1 6 6L10 23a6 6 0 0 1-8-8L13 4"/></svg></div>
-            <h3>Altro documento</h3>
-            <p>L'AI lo classifica automaticamente</p>
-
-            <input
-              id="other-document-upload-input"
-              type="file"
-              accept=".pdf,.jpg,.jpeg,.png,.csv,.xlsx,.xls,.xml,.txt,.webp"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-
-                handleOtherDocument(file);
-                event.target.value = "";
-              }}
-            />
-
-            <div
-              className="upload-mini-box"
-              onClick={(event) => {
-                event.stopPropagation();
-                document.getElementById("other-document-upload-input")?.click();
-              }}
-            >
-              <div className="upload-mini-box-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M3 16v5h18v-5"/></svg></div>
-              <div className="upload-mini-box-title">Carica documento</div>
-              <div className="upload-mini-box-sub">
-                Seleziona un file
-              </div>
-            </div>
-
-            {otherUploadError ? (
-              <AlertBanner
-                variant="error"
-                title="File troppo grande"
-                onClose={() => setOtherUploadError("")}
-              >
-                {otherUploadError}
-              </AlertBanner>
-            ) : null}
-          </article>
-          ) : null}
+              <option value="all">Tutti gli stati</option>
+              {availableArchiveStatuses.map((status) => (
+                <option key={status} value={status}>{status}</option>
+              ))}
+            </select>
+          </label>
         </div>
-      </section>
-      ) : null}
 
-      <section className="upload-section">
-        <div className="upload-history-card">
-          <h2>Storico documenti caricati</h2>
-
-          <div className="upload-history-tabs">
-            <button
-              type="button"
-              className={`history-tab ${activeHistoryTab === "all" ? "active" : ""}`}
-              onClick={() => setActiveHistoryTab("all")}
-            >
-              Tutti
-            </button>
-
-            <button
-              type="button"
-              className={`history-tab ${
-                activeHistoryTab === "invoices" ? "active" : ""
-              }`}
-              onClick={() => {
-                setActiveHistoryTab("invoices");
-                //navigate("/invoices");
-              }}
-            >
-              Fatture
-            </button>
-
-            <button
-              type="button"
-              className={`history-tab ${activeHistoryTab === "cash" ? "active" : ""}`}
-              onClick={() => setActiveHistoryTab("cash")}
-            >
-              Cassa
-            </button>
-
-            <button
-              type="button"
-              className={`history-tab ${activeHistoryTab === "bank" ? "active" : ""}`}
-              onClick={() => setActiveHistoryTab("bank")}
-            >
-              Banca
-            </button>
-
-            <button
-              type="button"
-              className={`history-tab ${activeHistoryTab === "other" ? "active" : ""}`}
-              onClick={() => setActiveHistoryTab("other")}
-            >
-              Altro
-            </button>
-          </div>
-
-          <div className="upload-history-count" aria-live="polite">
-            {visibleHistoryEntries.length} {visibleHistoryEntries.length === 1 ? "documento" : "documenti"}
-          </div>
-
-          {visibleHistoryEntries.length ? (
-            <div className="upload-history-table">
-              <div className="upload-history-table-head other-docs-table">
-                <div>Documento</div>
-                <div>Categoria</div>
-                <div>Data</div>
-                <div>Stato</div>
-                <div>Visualizza</div>
-                <div>Elimina</div>
-              </div>
-
-              {paginatedHistoryEntries.map((entry) => (
-                  <div
-                    className="upload-history-table-row other-docs-table"
-                    key={entry.id}
-                  >
-                    <div className="upload-history-name">
-                      {entry.title}
-                      {entry.detailLabel ? (
-                        <div className="upload-history-meta">{entry.detailLabel}</div>
-                      ) : null}
-                    </div>
-                    <div className="upload-history-category">
-                      {entry.subtitle || "-"}
-                    </div>
-                    <div>{entry.dateLabel}</div>
-                    <div
-                      className="upload-history-status"
-                      style={entry.statusLabel === "Stato non disponibile"
-                        ? { color: "#78634f" }
-                        : undefined}
-                    >
-                      {entry.statusLabel}
-                    </div>
-
-                    <div className="upload-history-action-cell">
+        {filteredHistoryEntries.length > 0 ? (
+          <div className="upload-archive-table-wrap">
+            <table className="upload-archive-table">
+              <thead>
+                <tr>
+                  <th scope="col">Documento</th>
+                  <th scope="col">Categoria</th>
+                  <th scope="col">Data</th>
+                  <th scope="col">Stato</th>
+                  <th scope="col">Azioni</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedHistoryEntries.map((entry) => (
+                  <tr key={entry.id}>
+                    <td data-label="Documento" className="upload-archive-document">
+                      <strong>{entry.title}</strong>
+                      {entry.detailLabel ? <span>{entry.detailLabel}</span> : null}
+                    </td>
+                    <td data-label="Categoria">{entry.subtitle || "-"}</td>
+                    <td data-label="Data">{entry.dateLabel}</td>
+                    <td data-label="Stato">
+                      <span className={`upload-status-badge is-${getUploadStatusTone(entry.statusLabel)}`}>
+                        {entry.statusLabel}
+                      </span>
+                    </td>
+                    <td data-label="Azioni" className="upload-archive-actions">
                       <button
                         type="button"
-                        className="upload-history-action view"
+                        className="upload-archive-action"
                         onClick={() => openHistoryEntry(entry)}
-                        title={entry.kind === "invoice" ? "Apri fatture" : "Visualizza documento"}
+                        aria-label={entry.kind === "invoice" ? "Apri fattura" : `Visualizza ${entry.title}`}
                       >
-                        Visualizza
-                      </button>
-                    </div>
-
-                    <div className="upload-history-action-cell">
+                <svg width="16" height="16" viewBox="0 0 24 24"
+                  fill="none" stroke="currentColor" strokeWidth="1.7"
+                  strokeLinecap="round" strokeLinejoin="round"
+                  aria-hidden="true">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <span>Visualizza</span>
+              </button>
                       {canDeleteHistoryEntry(entry) ? (
                         <button
                           type="button"
-                          className="upload-history-action delete"
+                          className="upload-archive-action is-destructive"
                           onClick={() => deleteHistoryEntry(entry)}
-                          title={entry.kind === "invoice" ? "Elimina fattura" : "Elimina documento"}
+                          aria-label={entry.kind === "invoice" ? "Elimina fattura" : `Elimina ${entry.title}`}
                         >
-                          Elimina
-                        </button>
+                <svg width="16" height="16" viewBox="0 0 24 24"
+                  fill="none" stroke="currentColor" strokeWidth="1.7"
+                  strokeLinecap="round" strokeLinejoin="round"
+                  aria-hidden="true">
+                  <path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>
+                </svg>
+                <span>Elimina</span>
+              </button>
                       ) : null}
-                    </div>
-                  </div>
-              ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="upload-archive-empty">Nessun documento trovato per i filtri selezionati.</p>
+        )}
+
+        {historyPageCount > 1 ? (
+          <nav className="upload-archive-pagination" aria-label="Paginazione archivio documenti">
+            <span>
+              {historyStart + 1}–{Math.min(historyStart + historyPageSize, filteredHistoryEntries.length)} di {filteredHistoryEntries.length}
+            </span>
+            <div>
+              <button
+                type="button"
+                disabled={currentHistoryPage === 1}
+                onClick={() => setHistoryPage(currentHistoryPage - 1)}
+              >
+                Precedente
+              </button>
+              <span aria-live="polite">{currentHistoryPage} / {historyPageCount}</span>
+              <button
+                type="button"
+                disabled={currentHistoryPage === historyPageCount}
+                onClick={() => setHistoryPage(currentHistoryPage + 1)}
+              >
+                Successiva
+              </button>
             </div>
-          ) : (
-            <div className="upload-history-empty">
-              <div className="upload-history-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 13l7-7a4 4 0 0 1 6 6L10 23a6 6 0 0 1-8-8L13 4"/></svg></div>
-
-              <div>
-                <div className="upload-history-name">
-                  Nessun documento disponibile
-                </div>
-                <div className="upload-history-meta">
-                  Nessun risultato per il mese e il filtro selezionati.
-                </div>
-              </div>
-
-
-            </div>
-          )}
-
-          {historyPageCount > 1 && (
-            <nav className="upload-history-pagination"
-                 aria-label="Paginazione documenti">
-              <span>
-                {historyStart + 1}–{Math.min(
-                  historyStart + historyPageSize,
-                  visibleHistoryEntries.length
-                )} di {visibleHistoryEntries.length}
-              </span>
-
-              <div className="upload-history-page-controls">
-                <button
-                  type="button"
-                  disabled={currentHistoryPage === 1}
-                  onClick={() => setHistoryPage(currentHistoryPage - 1)}
-                >
-                  Precedente
-                </button>
-
-                <span aria-live="polite">
-                  {currentHistoryPage} / {historyPageCount}
-                </span>
-
-                <button
-                  type="button"
-                  disabled={currentHistoryPage === historyPageCount}
-                  onClick={() => setHistoryPage(currentHistoryPage + 1)}
-                >
-                  Successiva
-                </button>
-              </div>
-            </nav>
-          )}
-        </div>
+          </nav>
+        ) : null}
       </section>
 
       {selectedOtherDocument ? (
-        <div className="invoice-preview-backdrop">
-          <div className="invoice-preview-modal only-document" ref={documentPreviewRef}>
-            <button
-              type="button"
-              className="invoice-preview-floating-close"
-              onClick={() => setSelectedOtherDocument(null)}
+        useSharedArchiveViewer ? (
+          <CashDocumentViewer
+            key={selectedOtherDocument.id}
+            fileUrl={archiveImageUrl}
+            autoOpen
+            onDismiss={() => setSelectedOtherDocument(null)}
+          />
+        ) : (
+          <div className="invoice-preview-backdrop">
+            <div
+              className="invoice-preview-modal only-document"
+              ref={documentPreviewRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Anteprima documento"
             >
-              ✕
-            </button>
+              <button
+                type="button"
+                className="invoice-preview-floating-close"
+                aria-label="Chiudi documento"
+                onClick={() => setSelectedOtherDocument(null)}
+              >
+                ×
+              </button>
 
-            <div className="invoice-preview-body invoice-preview-body-only-document">
-              <div className="invoice-preview-document full">
-                <DocumentPreview document={selectedOtherDocument} />
+              <div className="invoice-preview-body invoice-preview-body-only-document">
+                <div className="invoice-preview-document full">
+                  <DocumentPreview document={selectedOtherDocument} />
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )
       ) : null}
 
       {selectedInvoiceWithoutDocument ? (
@@ -1910,47 +2020,73 @@ if (uploaded) setActiveHistoryTab("other");
           }}
         >
           <section
-            className="document-info-modal"
+            className="invoice-preview-modal only-document"
             ref={invoiceWithoutDocumentPreviewRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="manual-invoice-document-title"
           >
-            <h2 id="manual-invoice-document-title">Documento non disponibile</h2>
-            <p>
-              Questa fattura è stata inserita manualmente e non ha un file associato.
-            </p>
-            <div className="document-delete-confirm-actions">
-              <button
-                type="button"
-                onClick={() => setSelectedInvoiceWithoutDocument(null)}
-              >
-                Chiudi
-              </button>
+            <button
+              type="button"
+              className="invoice-preview-floating-close"
+              aria-label="Chiudi"
+              onClick={() => setSelectedInvoiceWithoutDocument(null)}
+            >
+              ×
+            </button>
+            <div className="invoice-preview-empty">
+              <h3 id="manual-invoice-document-title">
+                Documento non disponibile
+              </h3>
+              <p>
+                Questa fattura è stata inserita manualmente
+                e non ha un documento allegato.
+              </p>
             </div>
           </section>
         </div>
       ) : null}
 
       {documentToDelete ? (
-        <div className="document-delete-confirm-backdrop">
+        <div className="invoice-delete-backdrop">
           <section
-            className="document-delete-confirm"
+            className="invoice-delete-modal upload-delete-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="document-delete-confirm-title"
           >
-            <h2 id="document-delete-confirm-title">Eliminare il documento?</h2>
-            <p>
-              Il documento <strong>{documentToDelete.original_filename}</strong> sarà
-              eliminato definitivamente. Questa operazione non può essere annullata.
+            <header className="invoice-delete-header">
+              <h2 id="document-delete-confirm-title">
+                Elimina documento
+              </h2>
+              <button
+                type="button"
+                className="invoice-delete-close"
+                aria-label="Chiudi"
+                disabled={deletingDocument}
+                onClick={() => setDocumentToDelete(null)}
+              >
+                ×
+              </button>
+            </header>
+
+            <div className="invoice-delete-summary">
+              <small>Documento</small>
+              <strong style={{ overflowWrap: "anywhere" }}>
+                {documentToDelete.original_filename}
+              </strong>
+            </div>
+
+            <p className="invoice-delete-warning">
+              Il documento sarà eliminato definitivamente.
+              Questa operazione non può essere annullata.
             </p>
             {documentDeleteError ? (
               <p className="upload-feedback error" role="alert">
                 {documentDeleteError}
               </p>
             ) : null}
-            <div className="document-delete-confirm-actions">
+            <div className="invoice-delete-confirm-actions">
               <button
                 type="button"
                 onClick={() => setDocumentToDelete(null)}
@@ -1960,7 +2096,7 @@ if (uploaded) setActiveHistoryTab("other");
               </button>
               <button
                 type="button"
-                className="danger"
+                className="invoice-delete-confirm-button"
                 onClick={confirmDeleteDocument}
                 disabled={deletingDocument || !handleDeleteDocument}
               >

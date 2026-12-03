@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test, { after, before } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -150,4 +151,44 @@ test("bank documents remain assigned to 'bank' tab", async () => {
 
   assert.ok(html.includes("estratto_conto.csv"), "bank document should be rendered");
   assert.ok(html.includes("Movimenti bancari"), "bank document should show correct subtitle");
+});
+
+test("invoice-only users see the authorized uploader and upload feedback", () => {
+  const html = renderUploadPage({
+    activeBarPermissions: ["invoices.upload"],
+    uploadError: {
+      variant: "error",
+      title: "Caricamento non riuscito",
+      message: "Il file non è stato caricato.",
+    },
+  });
+
+  assert.ok(html.includes("Fatture fornitori"));
+  assert.ok(html.includes("Il file non è stato caricato."));
+  assert.ok(!html.includes("Movimenti bancari"));
+  assert.ok(!html.includes("Pagamenti in contanti"));
+  assert.ok(!html.includes("Altro documento"));
+});
+
+test("upload format choices stay technical and category titles are not repeated", () => {
+  const html = renderUploadPage({
+    activeBarPermissions: [
+      "cash_closures.upload",
+      "documents.upload",
+      "invoices.upload",
+    ],
+  });
+  const visibleText = html.replace(/<[^>]+>/g, " ");
+
+  assert.ok(html.includes('accept=".csv,.xlsx,.xls,.txt,.pdf,.jpg,.jpeg,.png,.webp"'));
+  assert.doesNotMatch(visibleText, /PDF\s*·|CSV\s*·|Excel\s*·|XML\s*SDI|Immagini/);
+  assert.doesNotMatch(html, /<h3>(?:Fatture fornitori|Movimenti bancari|Pagamenti in contanti|Altro documento)<\/h3>/);
+});
+
+test("mobile archive hides redundant labels and tablet actions use two columns", async () => {
+  const styles = await readFile(new URL("../src/responsive.css", import.meta.url), "utf8");
+
+  assert.match(styles, /td\[data-label="Documento"\]::before,[\s\S]*?td\[data-label="Azioni"\]::before\s*\{\s*content:\s*none/);
+  assert.match(styles, /@container upload-redesign \(min-width: 701px\) and \(max-width: 920px\)[\s\S]*?\.upload-archive-actions\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /@container upload-redesign \(max-width: 380px\)[\s\S]*?\.upload-archive-filters\s*\{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
 });

@@ -1,6 +1,11 @@
 import { useRef } from "react";
 
-export default function CameraCapture({ onCapture, label, className }) {
+export default function CameraCapture({
+  onCapture,
+  label,
+  className,
+  buttonText = "📷 Scatta foto",
+}) {
   const inputRef = useRef(null);
 
   return (
@@ -15,7 +20,7 @@ export default function CameraCapture({ onCapture, label, className }) {
         }}
         onClick={() => inputRef.current?.click()}
       >
-        📷 Scatta foto
+        {buttonText}
       </button>
       <input
         ref={inputRef}

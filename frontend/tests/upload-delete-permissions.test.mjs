@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import { isCashClosureDocument } from "../src/uploadArchive.js";
 
 const source = fs.readFileSync(
   new URL("../src/pages/UploadPage.jsx", import.meta.url),
@@ -9,7 +10,7 @@ const source = fs.readFileSync(
 );
 
 const start = source.indexOf("  const canDeleteHistoryEntry = (entry) => {");
-const end = source.indexOf("\n  const [activeHistoryTab", start);
+const end = source.indexOf("\n  const [activeUploadCategory", start);
 
 assert.ok(start !== -1 && end !== -1, "Funzione permessi non trovata");
 
@@ -19,6 +20,7 @@ function canDelete({ isOwner = false, permissions = [], invoiceHandler = true, d
   const context = {
     isOwner,
     permissions: new Set(permissions),
+    isCashClosureDocument,
     handleDeleteInvoice: invoiceHandler ? () => {} : null,
     handleDeleteDocument: documentHandler ? () => {} : null,
   };

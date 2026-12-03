@@ -258,3 +258,16 @@ Checkpoint intermedio prima del redesign ibrido Premium + SaaS.
 Restano da verificare le anteprime con allegati reali, i flussi
 funzionali completi e il comportamento sui dispositivi fisici.
 Consolidamento CSS e ottimizzazione bundle ancora da completare.
+
+### Archivio documenti
+
+L'archivio applica ricerca e filtri prima della paginazione
+di 10 risultati.
+
+Gli stati delle chiusure sono ricavati tramite document_id
+dall'endpoint dello storico, utilizzando il client API
+autenticato e rispettando i permessi di lettura e il bar attivo.
+
+Le estensioni ammesse sono centralizzate nel frontend.
+La validazione del contenuto e i controlli backend restano
+indipendenti dalla selezione del file.

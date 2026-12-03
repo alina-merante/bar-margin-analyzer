@@ -330,7 +330,7 @@ test("upload error handling is not cleared by generic clicks or timers", async (
 
   assert.doesNotMatch(uploadPage, /clearLocalUploadErrors/);
   assert.doesNotMatch(uploadPage, /<main[^>]*onClick/);
-  assert.match(uploadPage, /<main className="main upload-page">/);
+  assert.match(uploadPage, /<main className="main upload-page upload-redesign">/);
   for (const source of [uploadPage, banner]) {
     assert.doesNotMatch(source, /setTimeout|setInterval/);
   }

@@ -144,8 +144,24 @@ Le fatture utilizzano un'azione Pagamenti centralizzata, con
 visualizzazione degli importi pagati e residui e finestre
 di conferma dedicate.
 
-Lo storico dei caricamenti mostra fino a 10 documenti per pagina,
-con conteggio dei risultati filtrati e navigazione tra le pagine.
+La pagina Caricamenti usa una scheda orizzontale per la cassa giornaliera
+e un selettore centralizzato che mostra un solo tipo di caricamento alla volta.
+Le opzioni rispettano i permessi attivi; i formati non sono elencati
+nell'interfaccia. I selettori mantengono gli allow-list tecnici e mostrano un
+errore in italiano per un'estensione non ammessa. Controlli di dimensione,
+acquisizione da fotocamera e gestori esistenti sono preservati; validazione
+del contenuto e OCR restano nei gestori esistenti e nel backend.
 
-I test delle etichette e delle azioni sono aggiornati alla nuova UI.
-Il redesign ibrido della pagina Caricamenti non e ancora implementato.
+L'Archivio documenti combina ricerca indipendente da maiuscole e accenti,
+filtri per categoria e stato e paginazione di 10 risultati. I filtri vengono
+applicati prima della paginazione; il cambio di ricerca, categoria, stato o
+mese riporta alla prima pagina, mentre gli aggiornamenti dei dati limitano la
+pagina corrente se i risultati si riducono. L'ordinamento e le regole del mese
+restano invariati.
+
+Per i documenti di chiusura, l'archivio usa la relazione `document_id` restituita
+dall'endpoint read-only `/api/cash-closures/history` per distinguere chiusure
+approvate e annullate. L'accesso alla richiesta è limitato ai permessi di lettura
+delle chiusure; gli stati documento noti sono tradotti esplicitamente e quelli
+sconosciuti restano neutrali. Le sezioni storiche `Chiusure di cassa` sono
+riconosciute come cassa quando il record è associato a una chiusura.
