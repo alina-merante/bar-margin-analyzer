@@ -150,7 +150,7 @@
   container-type: inline-size;
 }
 
-@container invoice-table (max-width: 1139px) {
+@container invoice-table (max-width: 10000px) {
 
   .invoice-clean-table-head {
     display: none !important;
@@ -4148,17 +4148,6 @@ and (orientation: landscape) {
   color: #211408;
 }
 
-.dashboard-shell .sidebar button:focus-visible,
-.dashboard-shell .sidebar a:focus-visible {
-  outline: 2px solid #e8a85a;
-  outline-offset: 2px;
-}
-
-.dashboard-shell .sidebar .month-picker-popover
-button:focus-visible {
-  outline-color: #86521d;
-}
-
 /* === NAVIGAZIONE: ICONE SVG === */
 
 .dashboard-shell .sidebar .nav-icon,
@@ -4291,11 +4280,6 @@ button:focus-visible {
   cursor: pointer;
 }
 
-.dashboard-shell .sidebar .month-picker-year-select:focus-visible {
-  outline: 2px solid #86521d;
-  outline-offset: 2px;
-}
-
 /* === CALENDARIO: TENDINA ANNI COMPATTA === */
 
 .dashboard-shell .sidebar .month-picker-year-select {
@@ -4345,11 +4329,6 @@ button:focus-visible {
 .dashboard-shell .sidebar .month-year-option[aria-pressed="true"] {
   background: #c98235;
   color: #211408;
-}
-
-.dashboard-shell .sidebar .month-year-option:focus-visible {
-  outline: 2px solid #86521d;
-  outline-offset: -2px;
 }
 
 /* Fatture: leggibilità con elevata densità di dati */
@@ -4409,7 +4388,7 @@ button:focus-visible {
   display: none;
 }
 
-@container invoice-table (max-width: 1139px) {
+@container invoice-table (max-width: 10000px) {
   .dashboard-shell .invoice-clean-table-row {
     padding: 12px !important;
     gap: 10px !important;
@@ -4491,12 +4470,6 @@ button:focus-visible {
     transform: rotate(180deg);
   }
 
-  .invoice-mobile-disclosure summary:focus-visible {
-    outline: 2px solid #86521d;
-    outline-offset: 3px;
-    border-radius: 6px;
-  }
-
   .dashboard-shell .invoice-clean-table-row:has(.invoice-mobile-disclosure:not([open])) > div {
     display: none !important;
   }
@@ -4541,7 +4514,7 @@ button:focus-visible {
   display: none;
 }
 
-@container invoice-table (min-width: 1140px) {
+@container invoice-table (min-width: 10001px) {
 
   .dashboard-shell .invoice-clean-table-row {
     box-sizing: border-box;
@@ -4620,12 +4593,6 @@ button:focus-visible {
   scrollbar-width: thin;
   scrollbar-color: #c9a47e transparent;
   padding-right: 6px;
-}
-
-.dashboard-shell .invoice-critical-list:focus-visible {
-  outline: 2px solid #86521d;
-  outline-offset: 3px;
-  border-radius: 8px;
 }
 
 .dashboard-shell .invoice-critical-item {
@@ -5042,12 +5009,6 @@ button:focus-visible {
   }
 }
 
-/* Focus navigazione mensile */
-.dashboard-shell .sidebar .month-nav-btn:focus:not(:focus-visible) {
-  outline: none;
-  box-shadow: none;
-}
-
 /* Avviso fatture arretrate su smartphone */
 @media (max-width: 600px) {
   .dashboard-shell .previous-overdue-alert {
@@ -5390,17 +5351,6 @@ button:focus-visible {
 }
 
 
-/* Frecce cambio mese: focus accessibile */
-.dashboard-shell .sidebar .month-nav-btn:focus:not(:focus-visible) {
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-.dashboard-shell .sidebar .month-nav-btn:focus-visible {
-  outline: 2px solid #e8a85a;
-  outline-offset: 2px;
-}
-
 /* Dashboard: stile comune dei pulsanti */
 .dashboard-shell .dashboard-page .dashboard-export-btn,
 .dashboard-shell .dashboard-page .dashboard-upload-btn,
@@ -5523,11 +5473,6 @@ button:focus-visible {
 
 .invoice-pagination-controls button:not(:disabled):not(.active):hover {
   background: #f3eadf;
-}
-
-.invoice-pagination-controls button:focus-visible {
-  outline: 2px solid #86521d;
-  outline-offset: 2px;
 }
 
 @media (max-width: 600px) {
@@ -5715,31 +5660,6 @@ button:focus-visible {
   padding-top: 8px;
 }
 
-.invoices-dashboard-page .invoice-category-dropdown-btn:focus {
-  outline: none;
-  box-shadow: none;
-  border-color: #c98235;
-}
-
-.invoices-dashboard-page .invoice-category-dropdown-btn:focus-visible {
-  outline: 2px solid #86521d;
-  outline-offset: 2px;
-}
-
-
-/* Fatture: rifinitura finale filtro categorie */
-
-.invoices-dashboard-page .invoice-category-dropdown-btn:focus {
-  outline: none !important;
-  box-shadow: none !important;
-  border-color: #c98235;
-}
-
-.invoices-dashboard-page .invoice-category-dropdown-btn:focus-visible {
-  outline: 2px solid #86521d !important;
-  outline-offset: 2px;
-}
-
 .invoices-dashboard-page .invoice-category-grid {
   max-height: 220px;
   scroll-snap-type: y mandatory;
@@ -5778,11 +5698,6 @@ button:focus-visible {
 .invoices-dashboard-page .invoice-category-card.active:hover {
   background: #f5e4ce !important;
   border-color: transparent !important;
-}
-
-.invoices-dashboard-page .invoice-category-card:focus-visible {
-  outline: 2px solid #86521d;
-  outline-offset: -3px;
 }
 
 /* INVOICE ACTION BUTTONS — RESPONSIVE HARMONY */
@@ -5894,12 +5809,6 @@ button:focus-visible {
   cursor: not-allowed;
 }
 
-.dashboard-shell .invoice-clean-table-row
-.invoice-icon-btn:focus-visible {
-  outline: 2px solid #86521d;
-  outline-offset: 2px;
-}
-
 /* Fatture: gruppo azioni adattivo */
 
 /* Tabella desktop: mantiene le tre colonne originali */
@@ -5908,7 +5817,7 @@ button:focus-visible {
   display: contents !important;
 }
 
-@container invoice-table (min-width: 1140px) {
+@container invoice-table (min-width: 10001px) {
   .dashboard-shell .invoice-row-actions
   :is(.invoice-view-action, .invoice-delete-action) {
     flex-direction: column;
@@ -5919,7 +5828,7 @@ button:focus-visible {
 }
 
 /* Dettaglio espandibile */
-@container invoice-table (max-width: 1139px) {
+@container invoice-table (max-width: 10000px) {
 
   .dashboard-shell .invoice-clean-table-row
   :is(.invoice-modern-category, .invoice-row-actions) {
@@ -6003,7 +5912,7 @@ button:focus-visible {
 
 /* Contenitori medio-grandi */
 @container invoice-table
-(min-width: 560px) and (max-width: 1139px) {
+(min-width: 560px) and (max-width: 10000px) {
 
   .dashboard-shell .invoice-clean-table-row {
     grid-template-columns:
@@ -6052,7 +5961,7 @@ button:focus-visible {
   }
 }
 
-@container invoice-table (max-width: 1139px) {
+@container invoice-table (max-width: 10000px) {
   .dashboard-shell .invoice-clean-table-row:has(.invoice-mobile-disclosure:not([open]))
   > .invoice-row-actions {
     display: none !important;
@@ -6358,12 +6267,6 @@ button:focus-visible {
   opacity: 0.5;
   cursor: not-allowed;
   box-shadow: none !important;
-}
-
-.dashboard-shell .cash-closure-review-page
-.cash-review-actions > button:focus-visible {
-  outline: 2px solid #86521d;
-  outline-offset: 3px;
 }
 
 .dashboard-shell .cash-closure-review-page
@@ -7028,19 +6931,6 @@ button:focus-visible {
   margin-left: auto !important;
 }
 
-.dashboard-shell .cash-review-month-dialog
-button:focus {
-  outline: 2px solid #986021 !important;
-  outline-offset: 2px;
-  box-shadow: none !important;
-}
-
-.dashboard-shell .cash-review-month-dialog
-button:focus-visible {
-  outline: 2px solid #986021 !important;
-  outline-offset: 2px;
-}
-
 @media (max-width: 600px) {
   .dashboard-shell .cash-review-actions
   .cash-action-approved-ready {
@@ -7159,23 +7049,6 @@ button:focus-visible {
   background: #f5ecdf;
 }
 
-.dashboard-shell .cash-review-dialog-actions
-button:focus {
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-.dashboard-shell .cash-review-dialog-actions
-button:focus-visible {
-  outline: 2px solid #986021 !important;
-  outline-offset: -4px !important;
-}
-
-.dashboard-shell .cash-review-dialog-actions
-.cash-action-primary:focus-visible {
-  outline-color: #fffaf4 !important;
-}
-
 @media (max-width: 600px) {
   .dashboard-shell .cash-review-month-dialog {
     padding: 20px;
@@ -7193,44 +7066,6 @@ button:focus-visible {
   .cash-review-dialog-actions .cash-action-primary {
     grid-row: 1;
   }
-}
-
-
-/* === CHIUSURE: FOCUS PULSANTI UNIFORME === */
-
-.dashboard-shell .cash-review-card button:focus,
-.dashboard-shell .cash-review-month-dialog button:focus {
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-.dashboard-shell .cash-review-card button:focus-visible,
-.dashboard-shell .cash-review-month-dialog button:focus-visible {
-  outline: none !important;
-  box-shadow: inset 0 0 0 2px #986021 !important;
-}
-
-.dashboard-shell .cash-review-card
-.cash-action-primary:focus-visible,
-.dashboard-shell .cash-review-month-dialog
-.cash-action-primary:focus-visible {
-  box-shadow: inset 0 0 0 2px #fffaf4 !important;
-}
-
-.dashboard-shell .cash-review-dialog-actions
-button:focus:not(:focus-visible),
-.dashboard-shell .cash-review-actions
-button:focus:not(:focus-visible) {
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-
-/* === CHIUSURE: FOCUS INIZIALE FINESTRA === */
-
-.dashboard-shell .cash-review-dialog-heading:focus {
-  outline: none !important;
-  box-shadow: none !important;
 }
 
 
@@ -7530,15 +7365,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
         box-shadow: none !important;
         border: none !important;
         border-radius: 8px;
-    }
-
-    .cash-review-card.cash-review-compact > button:focus:not(:focus-visible) {
-        outline: none !important;
-    }
-
-    .cash-review-card.cash-review-compact > button:focus-visible {
-        outline: 2px solid #b97832;
-        outline-offset: -2px;
     }
 
     .cash-review-card.cash-review-compact > button svg {
@@ -8157,11 +7983,6 @@ body:has(.dashboard-shell),
     color: #fff;
 }
 
-.cash-history-dialog-actions button:focus-visible {
-    outline: 2px solid #65452c;
-    outline-offset: -4px;
-}
-
 @media (min-width: 601px) and (max-width: 1180px) {
     .dashboard-shell .cash-closure-history-page .cash-history-filter,
     .dashboard-shell .cash-closure-review-page .cash-review-filter {
@@ -8689,12 +8510,6 @@ button.cash-review-document-link {
     outline: none !important;
 }
 
-.dashboard-shell .cash-history-document-viewer button:focus-visible {
-    outline: 1px solid #986021 !important;
-    outline-offset: 1px;
-}
-
-
 /* === STORICO: ANTEPRIMA COMPATTA E ZOOM === */
 
 .dashboard-shell .cash-history-document-dialog {
@@ -8742,12 +8557,6 @@ header button {
     border: 1px solid #e5d4bf;
     box-shadow: none !important;
     border-radius: 8px;
-}
-
-.dashboard-shell .cash-history-document-dialog
-header button:focus-visible {
-    outline: 1px solid #986021 !important;
-    outline-offset: 1px;
 }
 
 @media (max-width: 600px) {
@@ -8844,11 +8653,6 @@ button.cash-document-image {
     width: min(720px, calc(100vw - 56px));
     height: 70dvh;
     border: 0;
-}
-
-.dashboard-shell .cash-history-document-viewer button:focus-visible {
-    outline: 1px solid #986021 !important;
-    outline-offset: 1px;
 }
 
 @media (max-width: 600px) {
@@ -9383,7 +9187,7 @@ button:not(:disabled):hover {
   gap: 8px;
 }
 
-@container invoice-table (max-width: 1139px) {
+@container invoice-table (max-width: 10000px) {
   .dashboard-shell .invoices-dashboard-page
   .invoice-clean-table-row:has(> .invoice-mobile-disclosure[open])
   > .invoice-modern-category {
@@ -9423,14 +9227,7 @@ button:not(:disabled):hover {
 /* === FATTURE: FOCUS E ALLINEAMENTO AZIONI === */
 
 .dashboard-shell .invoices-dashboard-page
-.invoice-clean-table-row .invoice-mobile-disclosure > summary,
-.dashboard-shell .invoices-dashboard-page
-.invoice-clean-table-row .invoice-mobile-disclosure > summary:is(:focus, :focus-visible, :focus-within, :active, :hover) {
-  outline: none !important;
-  outline-offset: 0 !important;
-  box-shadow: none !important;
-  border-color: transparent !important;
-  background: transparent !important;
+.invoice-clean-table-row .invoice-mobile-disclosure > summary {
   text-decoration: none !important;
   -webkit-tap-highlight-color: transparent;
 }
@@ -9451,13 +9248,6 @@ button:not(:disabled):hover {
 .invoice-mobile-disclosure > summary .invoice-mobile-chevron {
   border: none !important;
   background: transparent !important;
-}
-
-.dashboard-shell .invoices-dashboard-page
-.invoice-mobile-disclosure > summary:focus-visible
-.invoice-mobile-chevron {
-  color: #986021 !important;
-  font-weight: 900;
 }
 
 @media (min-width: 601px) {
@@ -9617,7 +9407,7 @@ button:not(:disabled):hover {
   border-radius: 6px;
 }
 
-@container invoice-table (max-width: 1139px) {
+@container invoice-table (max-width: 10000px) {
   .dashboard-shell .invoices-dashboard-page
   .invoice-clean-table-row:has(> .invoice-mobile-disclosure[open]) {
     display: flex !important;
@@ -9643,7 +9433,7 @@ button:not(:disabled):hover {
   }
 }
 
-@container invoice-table (min-width: 1140px) {
+@container invoice-table (min-width: 10001px) {
   .dashboard-shell .invoices-dashboard-page
   .invoice-clean-table-row > .invoice-partial-progress {
     display: block;
@@ -9652,13 +9442,12 @@ button:not(:disabled):hover {
   }
 }
 
-/* Focus senza cornici e senza sottolineature */
+/* Evita decorazioni sui contenuti interni del disclosure. */
 
 .dashboard-shell .invoices-dashboard-page
 .invoice-clean-table-row .invoice-mobile-disclosure > summary,
 .dashboard-shell .invoices-dashboard-page
 .invoice-clean-table-row .invoice-mobile-disclosure > summary * {
-  outline: none !important;
   box-shadow: none !important;
   text-decoration: none !important;
 }
@@ -9667,13 +9456,6 @@ button:not(:disabled):hover {
 .invoice-mobile-disclosure > summary .invoice-mobile-chevron {
   background: transparent !important;
   border: none !important;
-}
-
-.dashboard-shell .invoices-dashboard-page
-.invoice-mobile-disclosure > summary:focus-visible
-.invoice-mobile-chevron {
-  color: #986021 !important;
-  font-weight: 900;
 }
 
 /* Finestra pagamenti */
@@ -9809,24 +9591,9 @@ button:not(:disabled):hover {
   justify-self: stretch;
 }
 
-/* Focus delle azioni senza cornici */
-
-.dashboard-shell .invoices-dashboard-page
-.invoice-unified-actions button:is(:focus, :focus-visible, :active) {
-  outline: none !important;
-  outline-offset: 0 !important;
-  box-shadow: none !important;
-}
-
-.dashboard-shell .invoices-dashboard-page
-.invoice-unified-actions button:focus-visible {
-  background-color: #e8d5ba !important;
-  text-decoration: none !important;
-}
-
 /* Anteprima documento centrata nel viewport */
 
-.dashboard-shell .invoice-preview-backdrop {
+.dashboard-shell .invoice-preview-backdrop:not([hidden]) {
   position: fixed !important;
   inset: 0 !important;
   display: flex !important;
@@ -9877,11 +9644,6 @@ button:not(:disabled):hover {
   border: 1px solid #b34a42 !important;
   box-shadow: none !important;
   box-sizing: border-box !important;
-}
-
-.dashboard-shell .invoice-preview-floating-close:focus-visible {
-  outline: 2px solid #986021 !important;
-  outline-offset: 2px !important;
 }
 
 .dashboard-shell .invoice-preview-empty {
@@ -10356,17 +10118,6 @@ button:not(:disabled):hover {
   order: 0 !important;
 }
 
-.invoice-unlink-confirm button:focus-visible,
-.invoice-payment-row button:focus-visible {
-  outline: 2px solid #986021;
-  outline-offset: 2px;
-}
-
-.invoice-payment-row button:focus:not(:focus-visible) {
-  outline: none;
-  box-shadow: none;
-}
-
 @media (max-width: 600px) {
   .invoice-reconciliation-modal .invoice-unlink-confirm {
     padding: 12px;
@@ -10493,11 +10244,6 @@ button:not(:disabled):hover {
   color: white;
 }
 
-.invoice-delete-modal button:focus-visible {
-  outline: 2px solid #986021;
-  outline-offset: 3px;
-}
-
 @media (max-width: 600px) {
   .invoice-delete-backdrop {
     padding: 12px;
@@ -10511,18 +10257,6 @@ button:not(:disabled):hover {
   .invoice-delete-header h2 {
     font-size: 20px;
   }
-}
-
-/* Fatture: focus discreto nella conferma eliminazione */
-.invoice-delete-modal button:focus-visible {
-  outline: 2px solid #986021;
-  outline-offset: -3px;
-  box-shadow: none !important;
-}
-
-.invoice-delete-modal button:focus:not(:focus-visible) {
-  outline: none !important;
-  box-shadow: none !important;
 }
 
 /* === CARICAMENTI: AUDIT GRAFICO === */
@@ -10689,12 +10423,6 @@ button:not(:disabled):hover {
 .upload-page .upload-history-page-controls button:disabled {
   opacity: .4;
   cursor: not-allowed;
-}
-
-/* Sidebar: focus visibile soltanto quando necessario */
-.dashboard-shell .sidebar .nav-item:focus:not(:focus-visible) {
-  outline: none;
-  box-shadow: none;
 }
 
 @media (min-width: 1140px) {
@@ -11268,7 +10996,7 @@ button:not(:disabled):hover {
   cursor: pointer;
 }
 
-.upload-redesign :is(button, input, select):focus-visible,
+.upload-redesign :is(input, select):focus-visible,
 .upload-redesign .upload-category-panel:focus-visible {
   outline: 2px solid var(--upload-amber);
   outline-offset: 2px;
@@ -11539,19 +11267,6 @@ button:not(:disabled):hover {
   flex-shrink: 0;
 }
 
-.dashboard-shell .upload-redesign .upload-archive-table td button:focus:not(:focus-visible) {
-  outline: none;
-  box-shadow: none;
-}
-
-.dashboard-shell .upload-redesign .upload-archive-table td button:focus-visible {
-  outline: 2px solid #986021;
-  outline-offset: 2px;
-  box-shadow: none;
-}
-
-
-
 /* === AZIONI: ALLINEAMENTO E FOCUS UNIFORMI === */
 
 .dashboard-shell .upload-redesign .upload-archive-table td {
@@ -11586,30 +11301,6 @@ td.upload-archive-actions {
     flex-shrink: 0;
 }
 
-/* Focus senza doppia cornice esterna */
-
-.dashboard-shell :is(
-    .upload-archive-actions,
-    .invoice-unified-actions,
-    .invoice-delete-confirm-actions,
-    .cash-history-dialog-actions,
-    .cash-review-dialog-actions
-) button:focus {
-    outline: none !important;
-    box-shadow: none !important;
-}
-
-.dashboard-shell :is(
-    .upload-archive-actions,
-    .invoice-unified-actions,
-    .invoice-delete-confirm-actions,
-    .cash-history-dialog-actions,
-    .cash-review-dialog-actions
-) button:focus-visible {
-    outline: 2px solid currentColor !important;
-    outline-offset: -4px !important;
-}
-
 /* Archivio: azioni affiancate anche su smartphone */
 
 @media (max-width: 600px) {
@@ -11625,20 +11316,6 @@ td.upload-archive-actions {
         width: 100%;
         min-height: 44px;
     }
-}
-
-
-/* === AZIONI: FOCUS INTERNO DISCRETO === */
-
-.dashboard-shell :is(
-    .upload-archive-actions,
-    .invoice-unified-actions,
-    .invoice-delete-confirm-actions,
-    .cash-history-dialog-actions,
-    .cash-review-dialog-actions
-) button:focus-visible {
-    outline: none !important;
-    box-shadow: inset 0 0 0 2px #c98235 !important;
 }
 
 
@@ -11673,4 +11350,839 @@ td.upload-archive-actions {
     td.upload-archive-actions button {
         margin: 0;
     }
+}
+
+/* Fotocamera condivisa */
+
+.camera-capture-dialog {
+    width: min(680px, calc(100vw - 32px));
+    max-height: 90dvh;
+    padding: 18px;
+    box-sizing: border-box;
+    border: 1px solid #e5d4bf;
+    border-radius: 12px;
+    background: #fffdf9;
+    color: #513421;
+    overflow: auto;
+    margin: auto;
+}
+
+.camera-capture-dialog::backdrop {
+    background: rgba(25, 16, 10, 0.65);
+}
+
+.camera-capture-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.camera-capture-header h3 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.camera-capture-header .cash-document-close {
+    position: static;
+    width: 40px;
+    height: 40px;
+    border: 1px solid #b34a42;
+    border-radius: 8px;
+    background: #fff;
+    color: #9c342e;
+    font-size: 24px;
+}
+
+.camera-capture-dialog video,
+.camera-capture-dialog img {
+    display: block;
+    width: 100%;
+    max-height: 60dvh;
+    object-fit: contain;
+    border-radius: 8px;
+    background: #211408;
+}
+
+.camera-capture-actions {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.camera-capture-actions button {
+    flex: 1;
+    min-height: 44px;
+}
+
+@media (max-width: 600px) {
+    .camera-capture-dialog {
+        padding: 12px;
+    }
+
+    .camera-capture-dialog video,
+    .camera-capture-dialog img {
+        max-height: 55dvh;
+    }
+}
+
+/* Fotocamera: dimensioni stabili durante l'apertura */
+
+.camera-capture-placeholder,
+.camera-capture-dialog video,
+.camera-capture-dialog img {
+    width: 100%;
+    height: min(460px, 55dvh);
+    box-sizing: border-box;
+    border-radius: 8px;
+}
+
+.camera-capture-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #211408;
+    color: #fffdf9;
+    font-size: 14px;
+}
+
+.camera-capture-actions {
+    min-height: 44px;
+}
+
+@media (max-width: 600px) {
+    .camera-capture-placeholder,
+    .camera-capture-dialog video,
+    .camera-capture-dialog img {
+        height: min(420px, 50dvh);
+    }
+}
+
+
+/* Caricamenti: allineamento notifiche e focus */
+
+.upload-redesign .upload-feedback-area .alert-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  box-sizing: border-box;
+}
+
+.upload-redesign .alert-banner__icon {
+  flex-shrink: 0;
+  align-self: center;
+  margin: 0;
+  line-height: 1;
+}
+
+.upload-redesign .alert-banner__content {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+  margin: 0;
+}
+
+.upload-redesign .alert-banner__message {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.upload-redesign .alert-banner__close {
+  position: static;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 600px) {
+  .upload-redesign .upload-feedback-area .alert-banner {
+    padding: 12px;
+    gap: 10px;
+  }
+}
+
+/* Focus globale: indicatore uniforme solo per input da tastiera. */
+html:not([data-input-modality="pointer"]) #root :is(
+  button,
+  input:is([type="button"], [type="submit"], [type="reset"]),
+  a[href],
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [tabindex]:not([tabindex="-1"]):not(input):not(select):not(textarea)
+):focus-visible {
+  outline: 2px solid #986021 !important;
+  outline-offset: 2px !important;
+}
+
+#root :is(
+  button,
+  input:is([type="button"], [type="submit"], [type="reset"]),
+  a[href],
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [tabindex]:not([tabindex="-1"]):not(input):not(select):not(textarea)
+):focus:not(:focus-visible) {
+  outline: none !important;
+}
+
+html[data-input-modality="pointer"] #root :is(
+  button,
+  input:is([type="button"], [type="submit"], [type="reset"]),
+  a[href],
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [tabindex]:not([tabindex="-1"]):not(input):not(select):not(textarea)
+):focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Fotocamera: contrasto pulsante secondario */
+.dashboard-shell .camera-capture-dialog .camera-capture-actions .upload-button-secondary {
+  color: #513421;
+  background: #fffdf9;
+  border: 1px solid #d6b99b;
+}
+
+.dashboard-shell .camera-capture-dialog .camera-capture-actions .upload-button-secondary:hover {
+  background: #f1e2cc;
+}
+
+/* Archivio: anteprima documenti testuali e CSV */
+
+.dashboard-shell .archive-document-modal {
+  position: relative !important;
+  width: min(760px, calc(100vw - 32px)) !important;
+  max-width: calc(100vw - 32px) !important;
+  max-height: 85dvh;
+  box-sizing: border-box;
+  background: #fffdf9 !important;
+  border: 1px solid #e5d4bf !important;
+  border-radius: 12px !important;
+  padding: 20px !important;
+  overflow: auto;
+}
+
+.dashboard-shell .archive-document-modal
+.invoice-preview-body,
+.dashboard-shell .archive-document-modal
+.invoice-preview-document.full {
+  width: 100% !important;
+  min-width: 0;
+  padding: 0 !important;
+  box-sizing: border-box;
+}
+
+.csv-document-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  color: #513421;
+}
+
+.csv-document-preview h3 {
+  margin: 0;
+  padding-right: 48px;
+  font-size: 20px;
+  min-height: 32px;
+}
+
+.csv-document-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 16px;
+  background: #f1eae0;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.csv-document-summary span {
+  font-size: 12px;
+  color: #857361;
+}
+
+.csv-document-summary strong {
+  font-size: 14px;
+}
+
+.csv-document-table-scroll {
+  overflow-x: auto;
+  border: 1px solid #e1d7ca;
+  border-radius: 8px;
+}
+
+.csv-document-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.csv-document-table th {
+  background: #f1eae0;
+  font-weight: 600;
+}
+
+.csv-document-table th,
+.csv-document-table td {
+  padding: 12px;
+  border-bottom: 1px solid #e1d7ca;
+  overflow-wrap: anywhere;
+}
+
+.csv-document-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.csv-document-table .csv-amount {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.csv-document-count {
+  color: #857361;
+  font-size: 12px;
+}
+
+.dashboard-shell .archive-document-modal
+.document-download-link {
+  align-self: flex-end;
+  margin: 0;
+  padding: 12px 20px;
+  background: #c98235;
+  color: #29180f;
+  border-radius: 8px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.dashboard-shell .archive-document-modal
+.document-download-link:hover {
+  background: #d89a54;
+}
+
+.dashboard-shell .archive-document-modal
+.document-preview-text-link {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .archive-document-modal {
+    padding: 14px !important;
+  }
+
+  .csv-document-preview {
+    gap: 12px;
+  }
+
+  .csv-document-table th,
+  .csv-document-table td {
+    padding: 10px 8px;
+    font-size: 12px;
+  }
+
+  .dashboard-shell .archive-document-modal
+  .document-download-link {
+    align-self: stretch;
+  }
+}
+
+.csv-document-table:has(td.csv-amount) th:last-child {
+  text-align: right;
+}
+
+/* CustomSelect condiviso — Minimal Premium */
+
+.custom-select {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
+}
+
+.custom-select-label {
+  color: #857361;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.custom-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 13px;
+  box-sizing: border-box;
+  background: #fffdf9;
+  border: 1px solid #e1d7ca;
+  border-radius: 8px;
+  color: #513421;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+
+.custom-select-trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-select-trigger:hover {
+  border-color: #b99365;
+}
+
+.custom-select-trigger.is-open {
+  border-color: #c98235;
+}
+
+.custom-select-trigger:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.custom-select-chevron {
+  flex-shrink: 0;
+  color: #857361;
+  transition: transform .15s ease;
+}
+
+.custom-select-trigger.is-open .custom-select-chevron {
+  transform: rotate(180deg);
+}
+
+.custom-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 5px;
+  box-sizing: border-box;
+  background: #fffdf9;
+  border: 1px solid #e1d7ca;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(51, 31, 16, .12);
+}
+
+.custom-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  color: #513421;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.custom-select-option.is-highlighted {
+  background: #f7f0e7;
+}
+
+.custom-select-option.is-selected {
+  background: #f1e2cc;
+  font-weight: 500;
+}
+
+.custom-select-option svg {
+  flex-shrink: 0;
+  color: #986021;
+}
+
+@media (max-width: 600px) {
+  .custom-select-trigger,
+  .custom-select-option {
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .custom-select-menu {
+    max-height: 240px;
+  }
+}
+
+
+/* Anteprime documentali: visibilità dopo il caricamento */
+.dashboard-shell .invoice-preview-backdrop[hidden] {
+  display: none !important;
+}
+
+/* Fatture desktop: ripristino delle colonne azione */
+
+@container invoice-table (min-width: 10001px) {
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-clean-table-row > .invoice-row-actions.invoice-unified-actions {
+    display: contents !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-clean-table-row > .invoice-unified-actions > .invoice-action-cell {
+    grid-row: 1 !important;
+    order: 0 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    align-self: center !important;
+    justify-self: stretch !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-unified-actions > .invoice-action-cell:has(.invoice-view-action) {
+    grid-column: 6 !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-unified-actions > .invoice-payment-cell {
+    grid-column: 7 !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-unified-actions > .invoice-action-cell:has(.invoice-delete-action) {
+    grid-column: 8 !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-clean-table-row {
+    height: auto !important;
+    min-height: 76px !important;
+    max-height: none !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-unified-actions button {
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 44px !important;
+    padding: 6px !important;
+    white-space: nowrap;
+  }
+}
+
+@container invoice-table (min-width: 10001px) {
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-unified-actions
+  :is(.invoice-view-action, .invoice-delete-action) {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+  }
+}
+
+
+/* Fatture: griglia simmetrica tablet */
+@media (min-width: 601px) and (max-width: 1279px) {
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-filters-row {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    align-items: stretch !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-filters-row > .invoice-status-filter {
+    grid-column: auto !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-filters-row > .invoice-category-filter-bar {
+    display: grid !important;
+    grid-column: 1 / -1 !important;
+    grid-row: 2 !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-category-filter-bar
+  .invoice-category-dropdown-wrapper {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-category-filter-bar .invoice-search-box {
+    grid-column: 2 / -1 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-filters-row :is(
+    .invoice-status-filter,
+    .invoice-category-dropdown-btn,
+    .invoice-search-box
+  ) {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: 48px !important;
+    min-height: 48px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    border-radius: 8px !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-filters-row > .invoice-status-filter:last-child {
+    grid-column: 1 / -1 !important;
+    grid-row: 3 !important;
+  }
+}
+
+/* Fatture: bordo uniforme del filtro categoria */
+.dashboard-shell .invoices-dashboard-page
+.invoice-category-dropdown-btn:is(.open, :hover) {
+  border-color: #e1d7ca !important;
+  box-shadow: none !important;
+}
+
+/* Fatture: popup inserimento manuale uniforme */
+
+.dashboard-shell .invoice-manual-modal-backdrop {
+  padding: 16px !important;
+  box-sizing: border-box !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.dashboard-shell .invoice-manual-modal {
+  width: min(680px, 100%) !important;
+  max-width: 100% !important;
+  max-height: 85dvh !important;
+  height: auto !important;
+  overflow-y: auto !important;
+  padding: 24px !important;
+  box-sizing: border-box !important;
+  background: #fffdf9 !important;
+  border: 1px solid #e5d4bf !important;
+  border-radius: 12px !important;
+  outline: none !important;
+  box-shadow: 0 12px 40px rgba(41, 24, 15, .16) !important;
+}
+
+.dashboard-shell .invoice-manual-modal-head {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  margin-bottom: 20px !important;
+}
+
+.dashboard-shell .invoice-manual-modal-head h2 {
+  font-size: 20px !important;
+  line-height: 1.3 !important;
+  margin: 0 !important;
+}
+
+.dashboard-shell .invoice-manual-modal-head
+.invoice-manual-cancel {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 40px !important;
+  width: 40px !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 !important;
+  border: 1px solid #e5d4bf !important;
+  border-radius: 8px !important;
+  background: #fffdf9 !important;
+  color: #a63b35 !important;
+  font-size: 18px !important;
+  box-shadow: none !important;
+}
+
+.dashboard-shell .invoice-manual-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+}
+
+.dashboard-shell .invoice-manual-field {
+  min-width: 0 !important;
+  gap: 6px !important;
+  font-size: 13px !important;
+}
+
+.dashboard-shell .invoice-manual-grid input {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  padding: 10px 12px !important;
+  box-sizing: border-box !important;
+  border: 1px solid #e1d7ca !important;
+  border-radius: 8px !important;
+  background: #fffdf9 !important;
+  color: #29180f !important;
+  font-size: 16px !important;
+  box-shadow: none !important;
+}
+
+.dashboard-shell .invoice-manual-grid input:focus {
+  outline: none !important;
+  border-color: #b99365 !important;
+}
+
+.dashboard-shell .invoice-manual-grid input:focus-visible {
+  outline: none !important;
+  border-color: #986021 !important;
+  box-shadow: inset 0 0 0 1px #986021 !important;
+}
+
+.dashboard-shell .invoice-manual-actions {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  margin-top: 20px !important;
+}
+
+.dashboard-shell .invoice-manual-actions button {
+  width: 100% !important;
+  min-height: 44px !important;
+  border-radius: 8px !important;
+  box-sizing: border-box !important;
+}
+
+.dashboard-shell .invoice-manual-actions
+button:not(.invoice-manual-submit) {
+  background: #fffdf9 !important;
+  border: 1px solid #d6b99b !important;
+  color: #513421 !important;
+}
+
+.dashboard-shell .invoice-manual-actions
+.invoice-manual-submit {
+  background: #c98235 !important;
+  border: 1px solid #c98235 !important;
+  color: #29180f !important;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .invoice-manual-modal {
+    padding: 16px !important;
+  }
+
+  .dashboard-shell .invoice-manual-modal-head h2 {
+    font-size: 17px !important;
+  }
+
+  .dashboard-shell .invoice-manual-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+}
+
+/* Fatture mobile: spaziatura uniforme dei filtri */
+@media (max-width: 600px) {
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-filters-row,
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-category-filter-bar {
+    gap: 8px !important;
+    padding: 0 !important;
+  }
+
+  .dashboard-shell .invoices-dashboard-page
+  .invoice-filters-row :is(
+    .invoice-status-filter,
+    .invoice-category-filter-bar,
+    .invoice-category-dropdown-wrapper,
+    .invoice-category-dropdown-btn,
+    .invoice-search-box
+  ) {
+    margin: 0 !important;
+  }
+}
+
+/* Fatture: allineamento uniforme dei banner */
+.dashboard-shell .invoices-dashboard-page .alert-banner {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  padding: 12px 16px !important;
+  box-sizing: border-box;
+}
+
+.dashboard-shell .invoices-dashboard-page .alert-banner > * {
+  align-self: center !important;
+  margin-block: 0 !important;
+}
+
+.dashboard-shell .invoices-dashboard-page .alert-banner p {
+  margin: 0 !important;
+  line-height: 1.5;
+}
+
+.dashboard-shell .invoices-dashboard-page .alert-banner button {
+  position: static !important;
+  flex: 0 0 36px !important;
+  width: 36px !important;
+  height: 36px !important;
+  margin: 0 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .invoices-dashboard-page .alert-banner {
+    padding: 12px !important;
+    gap: 10px !important;
+  }
 }

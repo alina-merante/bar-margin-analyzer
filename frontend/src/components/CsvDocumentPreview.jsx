@@ -1,0 +1,237 @@
+import { useEffect, useState } from "react";
+import Papa from "papaparse";
+
+const PAGE_SIZE = 10;
+
+function formatDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return match
+    ? `${match[3]}/${match[2]}/${match[1]}`
+    : value;
+}
+
+function formatAmount(value) {
+  if (!String(value).trim()) return "—";
+
+  const amount = Number(value);
+
+  if (!Number.isFinite(amount)) return value;
+
+  return amount.toLocaleString("it-IT", {
+    style: "currency",
+    currency: "EUR",
+    minimumFractionDigits: 2,
+  });
+}
+
+const LABELS = {
+  date: "Data",
+  description: "Descrizione",
+  amount: "Importo",
+};
+
+export default function CsvDocumentPreview({
+  fileUrl,
+  filename,
+  onReady,
+}) {
+  const [result, setResult] = useState(null);
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    async function load() {
+      try {
+        const response = await fetch(fileUrl, {
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error("Documento non disponibile.");
+        }
+
+        const text = await response.text();
+
+        const parsed = Papa.parse(text, {
+          header: true,
+          skipEmptyLines: "greedy",
+          transformHeader: (header) => header.trim(),
+        });
+
+        if (parsed.errors.length) {
+          throw new Error(
+            "Non è possibile interpretare correttamente il CSV."
+          );
+        }
+
+        if (active) {
+          setResult({
+            fileUrl,
+            fields: parsed.meta.fields || [],
+            rows: parsed.data,
+            error: "",
+          });
+          setPage(1);
+        }
+      } catch (error) {
+        if (active && error.name !== "AbortError") {
+          setResult({
+            fileUrl,
+            fields: [],
+            rows: [],
+            error: error.message,
+          });
+        }
+      }
+    }
+
+    load();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [fileUrl]);
+
+  const current =
+    result?.fileUrl === fileUrl ? result : null;
+
+  useEffect(() => {
+    if (current) {
+      onReady?.();
+    }
+  }, [current, onReady]);
+
+  const fields = current?.fields || [];
+  const rows = current?.rows || [];
+
+  const isBank = ["date", "description", "amount"]
+    .every((field) => fields.includes(field));
+
+  const columns = isBank
+    ? ["date", "description", "amount"]
+    : fields;
+
+  const pageCount = Math.max(
+    1,
+    Math.ceil(rows.length / PAGE_SIZE)
+  );
+
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * PAGE_SIZE;
+
+  return (
+    <div className="csv-document-preview">
+      <h3>
+        {isBank ? "Movimenti bancari" : "Anteprima CSV"}
+      </h3>
+
+      <div className="csv-document-summary">
+        <span>Documento</span>
+        <strong>{filename}</strong>
+      </div>
+
+      {!current && <p role="status">Caricamento...</p>}
+
+      {current?.error && (
+        <p role="alert">{current.error}</p>
+      )}
+
+      {current && !current.error && (
+        <>
+          <div className="csv-document-table-scroll">
+            <table className="csv-document-table">
+              <thead>
+                <tr>
+                  {columns.map((field) => (
+                    <th key={field} scope="col">
+                      {LABELS[field] || field}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody>
+                {rows
+                  .slice(start, start + PAGE_SIZE)
+                  .map((row, index) => (
+                    <tr key={start + index}>
+                      {columns.map((field) => (
+                        <td
+                          key={field}
+                          className={
+                            field === "amount"
+                              ? "csv-amount"
+                              : ""
+                          }
+                        >
+                          {field === "date"
+                            ? formatDate(row[field] || "")
+                            : field === "amount"
+                              ? formatAmount(row[field] || "")
+                              : row[field] || "—"}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+
+            {!rows.length && (
+              <p>Nessun dato presente nel documento.</p>
+            )}
+          </div>
+
+          <div className="csv-document-count">
+            {rows.length}{" "}
+            {isBank
+              ? rows.length === 1
+                ? "movimento"
+                : "movimenti"
+              : rows.length === 1
+                ? "riga"
+                : "righe"}
+            {" nel documento originale"}
+          </div>
+
+          {pageCount > 1 && (
+            <nav
+              className="upload-archive-pagination"
+              aria-label="Paginazione anteprima CSV"
+            >
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                Precedente
+              </button>
+
+              <span aria-live="polite">
+                {currentPage} / {pageCount}
+              </span>
+
+              <button
+                type="button"
+                disabled={currentPage === pageCount}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                Successiva
+              </button>
+            </nav>
+          )}
+        </>
+      )}
+
+      <a
+        href={fileUrl}
+        download={filename}
+        className="document-download-link"
+      >
+        Scarica CSV
+      </a>
+    </div>
+  );
+}

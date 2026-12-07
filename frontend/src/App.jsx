@@ -1333,7 +1333,14 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
         setMonth(extractedMonth);
       }
 
-      await loadDashboardData(extractedMonth);
+      try {
+        await loadDashboardData(extractedMonth);
+      } catch (error) {
+        console.error(error);
+        setInvoiceUploadMessage(
+          "Fattura acquisita, ma aggiornamento dei dati non riuscito. Ricarica la pagina."
+        );
+      }
     } catch (err) {
       console.error(err);
       setInvoiceUploadError(toUploadError(err));
@@ -1358,7 +1365,14 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
       method: "DELETE",
     });
     const result = await responseJsonOrThrow(response);
-    await loadDashboardData(month);
+    try {
+      await loadDashboardData(month);
+    } catch (error) {
+      console.error(error);
+      setInvoiceReconciliationMessage(
+        "Pagamento scollegato, ma aggiornamento dei dati non riuscito. Ricarica la pagina."
+      );
+    }
     return result;
   }
 
@@ -1400,35 +1414,54 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
 
     const invoiceMonth = invoiceData.due_date.slice(0, 7);
     setMonth(invoiceMonth);
-    await Promise.all([
-      loadDashboardData(invoiceMonth),
-      loadDocuments(invoiceMonth),
-    ]);
+    try {
+      await Promise.all([
+        loadDashboardData(invoiceMonth),
+        loadDocuments(invoiceMonth),
+      ]);
+    } catch (error) {
+      console.error(error);
+      setInvoiceUploadMessage(
+        "Fattura salvata, ma aggiornamento dei dati non riuscito. Ricarica la pagina."
+      );
+    }
   }
 
   async function handleDeleteInvoice(invoiceId) {
-    if (!invoiceId) return;
+    if (!invoiceId) return false;
+
+    setInvoiceDeleteError("");
 
     try {
-      setInvoiceDeleteError("");
-
       const response = await fetch(`/api/invoices/delete/${invoiceId}`, {
         method: "DELETE",
       });
 
       if (!response.ok) {
         const errorBody = await response.text();
-        throw new Error(errorBody || `Delete fattura fallito (${response.status})`);
+        throw new Error(
+          errorBody || `Eliminazione fattura fallita (${response.status})`
+        );
       }
-
-      await Promise.all([
-  loadDashboardData(month),
-  loadDocuments(),
-]);
-    } catch (err) {
-      console.error(err);
+    } catch (error) {
+      console.error(error);
       setInvoiceDeleteError("Errore durante l'eliminazione della fattura.");
+      return false;
     }
+
+    try {
+      await Promise.all([
+        loadDashboardData(month),
+        loadDocuments(),
+      ]);
+    } catch (error) {
+      console.error(error);
+      setInvoiceDeleteError(
+        "Fattura eliminata, ma aggiornamento dei dati non riuscito. Ricarica la pagina."
+      );
+    }
+
+    return true;
   }
 
 async function loadDocuments(selectedMonth = currentMonth.current) {
@@ -1883,4 +1916,23 @@ previousOverdueInvoicesAmount={overdueInvoicesAmount}
       </div>
     </BrowserRouter>
   );
+}
+
+// Gestione globale della modalità di interazione
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", () => {
+    document.documentElement.dataset.inputModality = "pointer";
+  }, true);
+
+  document.addEventListener("keydown", (event) => {
+    if (
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      ["Tab", "Enter", " ", "ArrowUp", "ArrowDown",
+       "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
+    ) {
+      document.documentElement.dataset.inputModality = "keyboard";
+    }
+  }, true);
 }

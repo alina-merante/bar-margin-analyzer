@@ -5076,11 +5076,6 @@ body {
   color: #ffffff;
 }
 
-.alert-banner__close:focus-visible {
-  outline: 3px solid var(--alert-border);
-  outline-offset: 2px;
-}
-
 @media (max-width: 700px) {
   .alert-banner {
     gap: 10px;
@@ -5254,7 +5249,6 @@ body {
   cursor: not-allowed;
 }
 
-.cash-history-item button:focus-visible,
 .cash-history-item textarea:focus-visible {
   outline: 3px solid #b27a41;
   outline-offset: 3px;
@@ -5345,12 +5339,6 @@ body {
 .cash-history-error button:hover {
   background: #f4e9dc;
 }
-
-.cash-history-error button:focus-visible {
-  outline: 3px solid #b27a41;
-  outline-offset: 3px;
-}
-
 
 /* Avviso di protezione degli accessi */
 .auth-lock-warning {
@@ -5513,11 +5501,6 @@ body {
 .sidebar-account .sidebar-logout:hover,
 .sidebar-account .bar-picker-trigger:hover {
   background: #50351f;
-}
-
-.sidebar-account button:focus-visible {
-  outline: 2px solid #e8a85a;
-  outline-offset: 2px;
 }
 
 @media (max-height: 850px) and (min-width: 901px) {

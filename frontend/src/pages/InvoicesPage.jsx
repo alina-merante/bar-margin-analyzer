@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import AlertBanner from "../components/AlertBanner.jsx";
 import CameraCapture from "../components/CameraCapture.jsx";
+import { useModalFocus } from "../components/useModalFocus.js";
 import { useProtectedFiles } from "../ApiContext";
 import {
   getCalendarDate,
@@ -222,6 +223,8 @@ export default function InvoicesPage({
   const [manualOpen, setManualOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [invoiceToDelete, setInvoiceToDelete] = useState(null);
+  const [invoiceDeleting, setInvoiceDeleting] = useState(false);
+  const [deleteModalError, setDeleteModalError] = useState("");
 
   const invoicePreviewRef = useRef(null);
   const [reconciliationInvoice, setReconciliationInvoice] = useState(null);
@@ -245,6 +248,21 @@ export default function InvoicesPage({
   const [draftCategoryFilter, setDraftCategoryFilter] = useState("");
   const categoryPopoverRef = useRef(null);
   const invoiceTableRef = useRef(null);
+
+  const activeInvoiceModal = invoiceToDelete
+    ? ".invoice-delete-modal"
+    : reconciliationInvoice
+      ? ".invoice-association-modal"
+      : paymentsInvoice
+        ? ".invoice-reconciliation-modal:not(.invoice-association-modal)"
+        : selectedInvoice
+          ? ".invoice-preview-modal.only-document"
+          : manualOpen
+            ? ".invoice-manual-modal"
+            : null;
+
+  useModalFocus(activeInvoiceModal);
+  useModalFocus(paymentToUnlink ? ".invoice-unlink-confirm" : null);
 
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -333,23 +351,40 @@ useEffect(() => {
   }
 
   async function openReconciliation(invoice) {
-    closePaymentsManager();
+    if (reconciliationLoading || unlinkSaving || paymentsLoading) return;
+
     const requestId = reconciliationRequestRef.current + 1;
     reconciliationRequestRef.current = requestId;
-    setReconciliationInvoice(invoice);
-    setReconciliationData(null);
-    setCandidateToConfirm(null);
-    setReconciliationError("");
+    const paymentsRequestId = paymentsRequestRef.current;
+
     setReconciliationLoading(true);
 
     try {
       const result = await handleLoadTransactionCandidates(invoice.id);
-      if (reconciliationRequestRef.current === requestId) {
-        setReconciliationData(result);
-      }
+
+      if (
+        reconciliationRequestRef.current !== requestId ||
+        paymentsRequestRef.current !== paymentsRequestId
+      ) return;
+
+      setReconciliationData(result);
+      setCandidateToConfirm(null);
+      setReconciliationError("");
+      closePaymentsManager();
+      setReconciliationInvoice(invoice);
+
     } catch (error) {
-      if (reconciliationRequestRef.current === requestId) {
-        setReconciliationError(error.message || "Impossibile caricare i movimenti candidati.");
+      if (
+        reconciliationRequestRef.current === requestId &&
+        paymentsRequestRef.current === paymentsRequestId
+      ) {
+        setReconciliationData(null);
+        setCandidateToConfirm(null);
+        setReconciliationError(
+          error.message || "Impossibile caricare i movimenti candidati."
+        );
+        closePaymentsManager();
+        setReconciliationInvoice(invoice);
       }
     } finally {
       if (reconciliationRequestRef.current === requestId) {
@@ -359,30 +394,44 @@ useEffect(() => {
   }
 
   async function openPaymentsManager(invoice) {
+    if (paymentsLoading) return;
+
     const requestId = paymentsRequestRef.current + 1;
     paymentsRequestRef.current = requestId;
-    setPaymentsInvoice(invoice);
-    setPaymentsData(null);
+
+    setPaymentsLoading(true);
     setPaymentsError("");
     setPaymentToUnlink(null);
     setUnlinkError("");
     setUnlinkSuccess("");
-    setPaymentsLoading(true);
 
     try {
       const result = await handleLoadInvoicePayments(invoice.id);
-      if (paymentsRequestRef.current === requestId) setPaymentsData(result);
+
+      if (paymentsRequestRef.current !== requestId) return;
+
+      setPaymentsData(result);
+      setPaymentsInvoice(invoice);
+
     } catch (error) {
-      if (paymentsRequestRef.current === requestId) {
-        setPaymentsError(error.message || "Impossibile caricare i pagamenti.");
-      }
+      if (paymentsRequestRef.current !== requestId) return;
+
+      setPaymentsData(null);
+      setPaymentsError(
+        error.message || "Impossibile caricare i pagamenti."
+      );
+      setPaymentsInvoice(invoice);
+
     } finally {
-      if (paymentsRequestRef.current === requestId) setPaymentsLoading(false);
+      if (paymentsRequestRef.current === requestId) {
+        setPaymentsLoading(false);
+      }
     }
   }
 
   async function confirmUnlinkPayment() {
-    if (!paymentsInvoice || !paymentToUnlink || unlinkSaving) return;
+    if (!paymentsInvoice || !paymentToUnlink || unlinkSaving ||
+        reconciliationLoading || paymentsLoading) return;
 
     const invoiceId = paymentsInvoice.id;
     const requestId = paymentsRequestRef.current;
@@ -392,13 +441,19 @@ useEffect(() => {
     try {
       await handleUnlinkInvoicePayment(invoiceId, paymentToUnlink.link_id);
       if (paymentsRequestRef.current !== requestId) return;
+      try {
+        const updated = await handleLoadInvoicePayments(invoiceId);
+        if (paymentsRequestRef.current !== requestId) return;
+        setPaymentsData(updated);
+        setPaymentsError("");
+      } catch {
+        setPaymentsData(null);
+        setPaymentsError(
+          "Pagamento scollegato, ma aggiornamento non riuscito. Riapri i pagamenti."
+        );
+      }
       setPaymentToUnlink(null);
       setUnlinkSuccess("Pagamento scollegato dalla fattura.");
-      try {
-        setPaymentsData(await handleLoadInvoicePayments(invoiceId));
-      } catch (error) {
-        setPaymentsError(error.message || "Impossibile aggiornare i pagamenti.");
-      }
     } catch (error) {
       if (paymentsRequestRef.current === requestId) {
         setUnlinkError(error.message || "Scollegamento non riuscito.");
@@ -451,17 +506,27 @@ useEffect(() => {
   }
 
   async function confirmReconciliation() {
-    if (!reconciliationInvoice || !candidateToConfirm || reconciliationSaving) return;
+    if (!reconciliationInvoice || !candidateToConfirm ||
+        reconciliationSaving || paymentsLoading) return;
+
+    const invoice = reconciliationInvoice;
 
     setReconciliationSaving(true);
     setReconciliationError("");
+
     try {
-      await handleReconcileTransaction(reconciliationInvoice.id, candidateToConfirm.id);
-      const invoice = reconciliationInvoice;
-      dismissReconciliation();
+      await handleReconcileTransaction(
+        invoice.id, candidateToConfirm.id
+      );
+
+      // Mantiene aperta la conferma fino al termine del refresh.
       await openPaymentsManager(invoice);
+      dismissReconciliation();
+
     } catch (error) {
-      setReconciliationError(error.message || "Riconciliazione non riuscita.");
+      setReconciliationError(
+        error.message || "Riconciliazione non riuscita."
+      );
     } finally {
       setReconciliationSaving(false);
     }
@@ -493,6 +558,7 @@ useEffect(() => {
   }
 
   async function submitManualInvoice() {
+    if (manualSaving) return;
     if (!manualForm.issue_date.trim()) {
       setManualError("Inserisci una data fattura valida con anno a quattro cifre.");
       return;
@@ -779,7 +845,7 @@ useEffect(() => {
 
           <label className="invoice-upload-btn">
             ⬆️ Carica fattura
-            <input
+            <input name="invoice_document"
               type="file"
               accept=".pdf,.jpg,.jpeg,.png,.xml"
               hidden
@@ -924,7 +990,7 @@ useEffect(() => {
 
                   <div className="invoice-category-search-wrap">
                     <span>🔍</span>
-                    <input
+                    <input name="invoice_category_search"
                       type="text"
                       value={categorySearch}
                       onChange={(event) => setCategorySearch(event.target.value)}
@@ -1005,7 +1071,7 @@ useEffect(() => {
 
           <div className="invoice-search-box">
             🔍
-            <input
+            <input name="invoice_supplier_search"
               value={supplierSearch}
               onChange={(event) => setSupplierSearch(event.target.value)}
               placeholder="Cerca fornitore..."
@@ -1077,20 +1143,7 @@ useEffect(() => {
             return (
               <div className={`invoice-clean-table-row ${status}${urgent ? " urgent" : ""}`} key={invoice.id}>
                 <details className="invoice-mobile-disclosure">
-                  <summary
-                    onPointerDown={(event) => {
-                      event.currentTarget.dataset.pointerFocus = "true";
-                      delete event.currentTarget.dataset.keyboardFocus;
-                    }}
-                    onKeyDown={(event) => {
-                      delete event.currentTarget.dataset.pointerFocus;
-                      event.currentTarget.dataset.keyboardFocus = "true";
-                    }}
-                    onBlur={(event) => {
-                      delete event.currentTarget.dataset.pointerFocus;
-                      delete event.currentTarget.dataset.keyboardFocus;
-                    }}
-                  >
+                  <summary>
                     <span className="invoice-mobile-info">
                       <strong>{invoice.supplier || "Fornitore"}</strong>
                       <small>
@@ -1198,6 +1251,8 @@ useEffect(() => {
                   <button
                     type="button"
                     className="invoice-reconcile-btn invoice-unified-payment-btn"
+                    disabled={paymentsLoading}
+                    aria-busy={paymentsLoading}
                     onClick={() => openPaymentsManager(invoice)}
                   >
                     Pagamenti
@@ -1209,7 +1264,10 @@ useEffect(() => {
                     type="button"
                     className={`invoice-icon-btn invoice-delete-action delete ${Number(invoice.linked_amount) > 0 ? "disabled" : ""}`}
                     disabled={Number(invoice.linked_amount) > 0}
-                    onClick={() => setInvoiceToDelete(invoice)}
+                    onClick={() => {
+                      setDeleteModalError("");
+                      setInvoiceToDelete(invoice);
+                    }}
                     title={
                       Number(invoice.linked_amount) > 0
                         ? "Fattura non eliminabile: contiene pagamenti riconciliati."
@@ -1290,7 +1348,7 @@ useEffect(() => {
             aria-labelledby="invoice-delete-title"
             aria-describedby="invoice-delete-warning"
             onKeyDown={(event) => {
-              if (event.key === "Escape") {
+              if (event.key === "Escape" && !invoiceDeleting) {
                 setInvoiceToDelete(null);
               }
             }}
@@ -1301,6 +1359,7 @@ useEffect(() => {
                 type="button"
                 className="invoice-delete-close"
                 aria-label="Chiudi"
+                disabled={invoiceDeleting}
                 onClick={() => setInvoiceToDelete(null)}
               >
                 ×
@@ -1322,10 +1381,16 @@ useEffect(() => {
               L'eliminazione della fattura è definitiva e non può essere annullata.
             </p>
 
+            {deleteModalError ? (
+              <p className="invoice-reconciliation-error" role="alert">
+                {deleteModalError}
+              </p>
+            ) : null}
             <div className="invoice-delete-confirm-actions">
               <button
                 type="button"
                 autoFocus
+                disabled={invoiceDeleting}
                 onClick={() => setInvoiceToDelete(null)}
               >
                 Annulla
@@ -1333,17 +1398,42 @@ useEffect(() => {
               <button
                 type="button"
                 className="invoice-delete-confirm-button"
-                onClick={() => {
+                disabled={invoiceDeleting}
+                onClick={async () => {
+                  if (invoiceDeleting) return;
+
                   const invoice = invoices.find(
                     (item) => item.id === invoiceToDelete.id
                   );
-                  setInvoiceToDelete(null);
-                  if (invoice && !(Number(invoice.linked_amount) > 0)) {
-                    handleDeleteInvoice(invoice.id);
+
+                  if (!invoice || Number(invoice.linked_amount) > 0) {
+                    setDeleteModalError("La fattura non è eliminabile.");
+                    return;
+                  }
+
+                  setInvoiceDeleting(true);
+                  setDeleteModalError("");
+
+                  try {
+                    const result = await handleDeleteInvoice(invoice.id);
+
+                    if (result === false) {
+                      setDeleteModalError(
+                        "Impossibile eliminare la fattura."
+                      );
+                    } else {
+                      setInvoiceToDelete(null);
+                    }
+                  } catch (error) {
+                    setDeleteModalError(
+                      error.message || "Eliminazione non riuscita."
+                    );
+                  } finally {
+                    setInvoiceDeleting(false);
                   }
                 }}
               >
-                Elimina fattura
+                {invoiceDeleting ? "Eliminazione..." : "Elimina fattura"}
               </button>
             </div>
           </section>
@@ -1442,7 +1532,7 @@ useEffect(() => {
                       <button
                         type="button"
                         className="invoice-reconciliation-cancel"
-                        disabled={unlinkSaving}
+                        disabled={unlinkSaving || reconciliationLoading || paymentsLoading}
                         onClick={() => {
                           setUnlinkError("");
                           setUnlinkSuccess("");
@@ -1465,10 +1555,13 @@ useEffect(() => {
                   <button
                     type="button"
                     className="invoice-reconcile-btn"
-                    disabled={unlinkSaving}
+                    disabled={unlinkSaving || reconciliationLoading}
+                    aria-busy={reconciliationLoading}
                     onClick={() => openReconciliation(paymentsInvoice)}
                   >
-                    + Associa un pagamento
+                    {reconciliationLoading
+                      ? "Caricamento movimenti..."
+                      : "+ Associa un pagamento"}
                   </button>
                   <small>
                     Seleziona un movimento bancario già registrato.
@@ -1596,14 +1689,43 @@ useEffect(() => {
             <button
               type="button"
               className="invoice-reconciliation-cancel invoice-payments-back"
-              disabled={reconciliationSaving}
-              onClick={() => {
+              disabled={reconciliationSaving || paymentsLoading}
+              aria-busy={paymentsLoading}
+              onClick={async () => {
+                if (paymentsLoading || reconciliationSaving) return;
+
                 const invoice = reconciliationInvoice;
-                dismissReconciliation();
-                openPaymentsManager(invoice);
+                const requestId = reconciliationRequestRef.current;
+
+                setPaymentsLoading(true);
+
+                try {
+                  const result = await handleLoadInvoicePayments(invoice.id);
+
+                  if (reconciliationRequestRef.current !== requestId) return;
+
+                  paymentsRequestRef.current += 1;
+                  setPaymentsData(result);
+                  setPaymentsError("");
+                  setPaymentToUnlink(null);
+                  setUnlinkError("");
+                  setUnlinkSuccess("");
+                  dismissReconciliation();
+                  setPaymentsInvoice(invoice);
+                } catch (error) {
+                  if (reconciliationRequestRef.current === requestId) {
+                    setReconciliationError(
+                      error.message || "Impossibile caricare i pagamenti."
+                    );
+                  }
+                } finally {
+                  setPaymentsLoading(false);
+                }
               }}
             >
-              ← Torna ai pagamenti
+              {paymentsLoading
+                ? "Caricamento pagamenti..."
+                : "← Torna ai pagamenti"}
             </button>
 
             {!candidateToConfirm ? (
@@ -1656,7 +1778,7 @@ useEffect(() => {
                         type="button"
                         className="invoice-reconcile-btn"
                         onClick={() => setCandidateToConfirm(candidate)}
-                        disabled={reconciliationSaving}
+                        disabled={reconciliationSaving || paymentsLoading}
                       >
                         Associa
                       </button>
@@ -1723,7 +1845,7 @@ useEffect(() => {
     candidateToConfirm.confidence === "manual_review" ? " warning" : ""
   }`}
   onClick={confirmReconciliation}
-  disabled={reconciliationSaving}
+  disabled={reconciliationSaving || paymentsLoading}
 >
   {reconciliationSaving ? "Associazione..." : "Conferma associazione"}
 </button>
@@ -1790,16 +1912,17 @@ useEffect(() => {
 
       {manualOpen ? (
         <div className="invoice-manual-modal-backdrop">
-          <div className="invoice-manual-modal">
+          <div className="invoice-manual-modal" role="dialog" aria-modal="true" aria-labelledby="invoice-manual-title">
             <div className="invoice-manual-modal-head">
               <div>
-                <h2>Inserisci fattura manuale</h2>
-                <p>Compila tutti i campi per salvare la fattura.</p>
+                <h2 id="invoice-manual-title">Inserisci fattura manuale</h2>
+
               </div>
 
               <button
                 type="button"
                 className="invoice-manual-cancel"
+                aria-label="Chiudi"
                 onClick={closeManualModal}
                 disabled={manualSaving}
               >
@@ -1810,7 +1933,7 @@ useEffect(() => {
             <div className="invoice-manual-grid">
               <label className="invoice-manual-field">
                 Fornitore
-                <input
+                <input name="invoice_supplier"
                   required
                   value={manualForm.supplier}
                   onChange={(event) => updateManualForm("supplier", event.target.value)}
@@ -1820,7 +1943,7 @@ useEffect(() => {
 
               <label className="invoice-manual-field">
                 Numero fattura
-                <input
+                <input name="invoice_invoice_number"
                   required
                   value={manualForm.invoice_number}
                   onChange={(event) =>
@@ -1832,7 +1955,7 @@ useEffect(() => {
 
               <label className="invoice-manual-field">
                 Data fattura
-                <input
+                <input name="invoice_issue_date"
                   type="date"
                   required
                   aria-label="Data fattura"
@@ -1843,7 +1966,7 @@ useEffect(() => {
 
               <label className="invoice-manual-field">
                 Data scadenza
-                <input
+                <input name="invoice_due_date"
                   type="date"
                   required
                   aria-label="Data scadenza"
@@ -1854,7 +1977,7 @@ useEffect(() => {
 
               <label className="invoice-manual-field">
                 Categoria
-                <input
+                <input name="invoice_category"
                   required
                   value={manualForm.category}
                   onChange={(event) => updateManualForm("category", event.target.value)}
@@ -1864,7 +1987,7 @@ useEffect(() => {
 
               <label className="invoice-manual-field">
                 Totale fattura (IVA inclusa)
-                <input
+                <input name="invoice_total"
                   type="number"
                   min="0"
                   step="0.01"
@@ -1877,7 +2000,7 @@ useEffect(() => {
 
               <label className="invoice-manual-field">
                 di cui IVA
-                <input
+                <input name="invoice_vat"
                   type="number"
                   min="0"
                   step="0.01"

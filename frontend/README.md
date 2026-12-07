@@ -165,3 +165,26 @@ approvate e annullate. L'accesso alla richiesta è limitato ai permessi di lettu
 delle chiusure; gli stati documento noti sono tradotti esplicitamente e quelli
 sconosciuti restano neutrali. Le sezioni storiche `Chiusure di cassa` sono
 riconosciute come cassa quando il record è associato a una chiusura.
+
+### Acquisizione e anteprima documenti
+
+CameraCapture utilizza getUserMedia per l'acquisizione
+diretta dalla fotocamera, con anteprima dello scatto,
+ripetizione, conferma e caricamento alternativo da file.
+
+L'anteprima CSV utilizza Papa Parse e presenta i dati
+in una tabella paginata, mantenendo disponibile il download
+del documento originale tramite accesso autenticato.
+
+CustomSelect centralizza i menu di selezione personalizzati.
+useModalFocus gestisce il focus all'apertura e alla chiusura
+dei popup che adottano il componente.
+
+Le transizioni tra i popup dei pagamenti attendono il
+caricamento dei dati prima di mostrare la vista successiva.
+Gli errori di aggiornamento successivi a una mutazione
+sono distinti dagli errori dell'operazione stessa.
+
+La disponibilità dei controlli fotografici non implica
+il supporto completo dell'elaborazione backend per tutti
+i tipi di documento.

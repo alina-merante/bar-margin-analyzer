@@ -102,7 +102,7 @@ test("cash and invoice camera controls remain separate from file upload", () => 
   });
   assert.match(upload, /aria-label="Scatta foto chiusura di cassa"/);
   assert.match(upload, /aria-label="Scatta foto fattura"/);
-  assert.equal((upload.match(/accept="image\/\*" capture="environment"/g) || []).length, 2);
+  assert.equal((upload.match(/name="camera_document"/g) || []).length, 2);
   assert.match(upload, /id="daily-cash-upload-input"/);
   assert.match(upload, /id="invoice-upload-input"/);
 
@@ -112,7 +112,8 @@ test("cash and invoice camera controls remain separate from file upload", () => 
     })
   ));
   assert.match(invoices, /aria-label="Scatta foto fattura"/);
-  assert.match(invoices, /accept="image\/\*" capture="environment"/);
+  assert.match(invoices, /name="camera_document"/);
+  assert.match(invoices, /accept="image\/\*"/);
   assert.match(invoices, /accept="\.pdf,\.jpg,\.jpeg,\.png,\.xml"/);
 });
 
@@ -409,4 +410,16 @@ test("OCR warnings are closed manually, reset on new upload, and use no timers",
   assert.match(uploadPage, /dismiss\("documentWarnings"\)/);
   assert.doesNotMatch(uploadPage, /setTimeout|setInterval/);
   assert.doesNotMatch(uploadPage, /<main[^>]*onClick/);
+});
+
+test("camera supports live acquisition and image file fallback", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(
+    new URL("../src/components/CameraCapture.jsx", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(source, /navigator\.mediaDevices\.getUserMedia\(/);
+  assert.match(source, /type="file"/);
+  assert.match(source, /accept="image\/\*"/);
 });

@@ -11,8 +11,8 @@ test("manual invoice form requires and sends issue date but leaves status to the
   assert.doesNotMatch(payloadMatch[1], /\bstatus\s*:/);
   assert.match(pageSource, /issue_date:\s*""/);
   assert.match(pageSource, /if \(!manualForm\.issue_date\.trim\(\)\)\s*\{\s*setManualError\("Inserisci una data fattura valida con anno a quattro cifre\."\)/);
-  assert.match(pageSource, /className="invoice-manual-field">\s*Data fattura\s*<input\s+type="date"\s+required/);
-  assert.match(pageSource, /className="invoice-manual-field">\s*Data scadenza\s*<input\s+type="date"\s+required/);
+  assert.match(pageSource, /className="invoice-manual-field">\s*Data fattura\s*<input\s+name="invoice_issue_date"\s+type="date"\s+required/);
+  assert.match(pageSource, /className="invoice-manual-field">\s*Data scadenza\s*<input\s+name="invoice_due_date"\s+type="date"\s+required/);
   assert.match(pageSource, /Totale fattura \(IVA inclusa\)/);
   assert.match(pageSource, /di cui IVA/);
   assert.doesNotMatch(pageSource, /(?:Fornitore|Numero fattura|Data fattura|Data scadenza|Categoria|Totale fattura \(IVA inclusa\)|di cui IVA) \*/);

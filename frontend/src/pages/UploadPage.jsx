@@ -1,3 +1,5 @@
+import CustomSelect from "../components/CustomSelect";
+import CsvDocumentPreview from "../components/CsvDocumentPreview";
 import CashDocumentViewer from "../components/CashDocumentViewer";
 import { isOversizedNonImage } from "../documentUploadRules.js";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -5,6 +7,7 @@ import { useNavigate } from "react-router-dom";
 
 import AlertBanner from "../components/AlertBanner.jsx";
 import CameraCapture from "../components/CameraCapture.jsx";
+import { useModalFocus } from "../components/useModalFocus.js";
 import { useProtectedFiles, useTenantApi } from "../ApiContext";
 
 import {
@@ -57,7 +60,7 @@ function formatUploadMessage(message) {
       const movementLabel = importedCount === 1 ? "movimento" : "movimenti";
       const importedLabel = importedCount === 1 ? "importato" : "importati";
 
-      return `${importedCount} ${movementLabel} bancari ${importedLabel} correttamente.`;
+      return `${importedCount} ${movementLabel} ${importedCount === 1 ? "bancario" : "bancari"} ${importedLabel} correttamente.`;
     }
   );
 }
@@ -187,7 +190,7 @@ function getDocumentFileUrl(document) {
 }
 
 // Componente React per gestire il caricamento e gli errori delle immagini
-function DocumentPreview({ document }) {
+function DocumentPreview({ document, onReady }) {
   const [imageErrors, setImageErrors] = useState(new Set());
   const preview = useProtectedFiles([getDocumentPreviewUrl(document)]);
   const file = useProtectedFiles([getDocumentFileUrl(document)]);
@@ -196,6 +199,23 @@ function DocumentPreview({ document }) {
   useEffect(() => {
     setImageErrors(new Set());
   }, [document?.id]);
+
+  useEffect(() => {
+    if (
+      document &&
+      !preview.loading &&
+      !file.loading &&
+      (
+        preview.error ||
+        file.error ||
+        !file.urls[0] ||
+        (document.document_type || "").toUpperCase() !== "CSV"
+      )
+    ) {
+      onReady?.();
+    }
+  }, [document, preview.loading, file.loading,
+      preview.error, file.error, file.urls, onReady]);
 
   if (!document) return null;
 
@@ -317,7 +337,18 @@ function DocumentPreview({ document }) {
     );
   }
 
-  // TXT/CSV - mostra come link al file originale
+  if (documentType === "CSV" && fileUrl) {
+    return (
+      <CsvDocumentPreview
+        key={document.id}
+        fileUrl={fileUrl}
+        filename={document.original_filename}
+        onReady={onReady}
+      />
+    );
+  }
+
+  // TXT e fallback CSV
   if (documentType === "TXT" || documentType === "CSV") {
     if (fileUrl) {
       return (
@@ -1154,6 +1185,14 @@ export default function UploadPage({
   const [selectedOtherDocument, setSelectedOtherDocument] = useState(null);
   const [selectedInvoiceWithoutDocument, setSelectedInvoiceWithoutDocument] = useState(null);
   const documentPreviewRef = useRef(null);
+  const [readyArchiveDocument, setReadyArchiveDocument] = useState(null);
+
+  const isArchiveCsv =
+    (selectedOtherDocument?.document_type || "").toUpperCase() === "CSV";
+
+  const archivePreviewReady =
+    !isArchiveCsv ||
+    readyArchiveDocument === selectedOtherDocument?.id;
 
   const archiveImageUrl = selectedOtherDocument &&
     ["PNG", "JPG", "JPEG", "WEBP"].includes(
@@ -1168,6 +1207,16 @@ export default function UploadPage({
 
   const invoiceWithoutDocumentPreviewRef = useRef(null);
   const [documentToDelete, setDocumentToDelete] = useState(null);
+  const activeUploadModal = documentToDelete
+    ? ".upload-delete-modal"
+    : selectedInvoiceWithoutDocument ||
+        (selectedOtherDocument &&
+         !useSharedArchiveViewer &&
+         archivePreviewReady)
+      ? ".invoice-preview-modal.only-document"
+      : null;
+  useModalFocus(activeUploadModal);
+
   const [deletingDocument, setDeletingDocument] = useState(false);
   const [localDocumentMessage, setLocalDocumentMessage] = useState("");
   const cashClosureInputRef = useRef(null);
@@ -1366,8 +1415,14 @@ export default function UploadPage({
   }, [documents, currentMonthInvoices, knownInvoiceCategoryNames, cashClosureStatusByDocument]);
 
   const availableArchiveStatuses = useMemo(
-    () => [...new Set(historyEntries.map((entry) => entry.statusLabel))],
-    [historyEntries]
+    () => [...new Set(
+      historyEntries
+        .filter((entry) =>
+          archiveCategory === "all" || entry.tab === archiveCategory
+        )
+        .map((entry) => entry.statusLabel)
+    )],
+    [historyEntries, archiveCategory]
   );
   const selectedArchiveStatus = availableArchiveStatuses.includes(archiveStatus)
     ? archiveStatus
@@ -1419,6 +1474,7 @@ function openHistoryEntry(entry) {
     return;
   }
 
+  setReadyArchiveDocument(null);
   setSelectedOtherDocument(entry.raw);
 }
 
@@ -1678,6 +1734,15 @@ if (uploaded) setArchiveCategory("other");
                   >
                     Seleziona file
                   </button>
+                  <CameraCapture
+                    className="upload-button-secondary"
+                    label="Scatta foto movimenti bancari"
+                    buttonText="Scatta foto"
+                    onCapture={(file) => handleValidatedUpload(file, "bank", async (selectedFile) => {
+                      await handleUpload(selectedFile, "bank");
+                      setArchiveCategory("bank");
+                    })}
+                  />
                 </div>
               </>
             ) : null}
@@ -1711,6 +1776,12 @@ if (uploaded) setArchiveCategory("other");
                   >
                     Seleziona file
                   </button>
+                  <CameraCapture
+                    className="upload-button-secondary"
+                    label="Scatta foto pagamenti in contanti"
+                    buttonText="Scatta foto"
+                    onCapture={(file) => handleValidatedUpload(file, "cash-ledger", handleCashDocument)}
+                  />
                 </div>
               </>
             ) : null}
@@ -1744,6 +1815,12 @@ if (uploaded) setArchiveCategory("other");
                   >
                     Seleziona file
                   </button>
+                  <CameraCapture
+                    className="upload-button-secondary"
+                    label="Scatta foto altro documento"
+                    buttonText="Scatta foto"
+                    onCapture={(file) => handleValidatedUpload(file, "other", handleOtherDocument)}
+                  />
                 </div>
               </>
             ) : null}
@@ -1849,35 +1926,39 @@ if (uploaded) setArchiveCategory("other");
               onChange={(event) => setArchiveSearch(event.target.value)}
             />
           </label>
-          <label>
-            <span>Categoria</span>
-            <select
-              id="upload-archive-category"
-              name="upload-archive-category"
-              value={archiveCategory}
-              onChange={(event) => setArchiveCategory(event.target.value)}
-            >
-              <option value="all">Tutte le categorie</option>
-              <option value="invoices">Fatture</option>
-              <option value="cash">Cassa</option>
-              <option value="bank">Banca</option>
-              <option value="other">Altro</option>
-            </select>
-          </label>
-          <label>
-            <span>Stato</span>
-            <select
-              id="upload-archive-status"
-              name="upload-archive-status"
-              value={selectedArchiveStatus}
-              onChange={(event) => setArchiveStatus(event.target.value)}
-            >
-              <option value="all">Tutti gli stati</option>
-              {availableArchiveStatuses.map((status) => (
-                <option key={status} value={status}>{status}</option>
-              ))}
-            </select>
-          </label>
+          <CustomSelect
+            id="upload-archive-category"
+            label="Categoria"
+            value={archiveCategory}
+            options={[
+              { value: "all", label: "Tutte le categorie" },
+              { value: "invoices", label: "Fatture fornitori" },
+              { value: "cash", label: "Chiusure di cassa" },
+              { value: "bank", label: "Movimenti bancari" },
+              { value: "other", label: "Altri documenti" },
+            ]}
+            onChange={(value) => {
+              setArchiveCategory(value);
+              setArchiveStatus("all");
+              setHistoryPage(1);
+            }}
+          />
+          <CustomSelect
+            id="upload-archive-status"
+            label="Stato"
+            value={selectedArchiveStatus}
+            options={[
+              { value: "all", label: "Tutti gli stati" },
+              ...availableArchiveStatuses.map((status) => ({
+                value: status,
+                label: status,
+              })),
+            ]}
+            onChange={(value) => {
+              setArchiveStatus(value);
+              setHistoryPage(1);
+            }}
+          />
         </div>
 
         {filteredHistoryEntries.length > 0 ? (
@@ -1983,9 +2064,13 @@ if (uploaded) setArchiveCategory("other");
             onDismiss={() => setSelectedOtherDocument(null)}
           />
         ) : (
-          <div className="invoice-preview-backdrop">
+          <div
+            className="invoice-preview-backdrop"
+            hidden={!archivePreviewReady}
+            style={!archivePreviewReady ? { display: "none" } : undefined}
+          >
             <div
-              className="invoice-preview-modal only-document"
+              className="invoice-preview-modal only-document archive-document-modal"
               ref={documentPreviewRef}
               role="dialog"
               aria-modal="true"
@@ -2002,7 +2087,13 @@ if (uploaded) setArchiveCategory("other");
 
               <div className="invoice-preview-body invoice-preview-body-only-document">
                 <div className="invoice-preview-document full">
-                  <DocumentPreview document={selectedOtherDocument} />
+                  <DocumentPreview
+                    key={selectedOtherDocument.id}
+                    document={selectedOtherDocument}
+                    onReady={() =>
+                      setReadyArchiveDocument(selectedOtherDocument.id)
+                    }
+                  />
                 </div>
               </div>
             </div>
