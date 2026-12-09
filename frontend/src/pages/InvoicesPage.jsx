@@ -5,6 +5,7 @@ import AlertBanner from "../components/AlertBanner.jsx";
 import CameraCapture from "../components/CameraCapture.jsx";
 import { useModalFocus } from "../components/useModalFocus.js";
 import { useProtectedFiles } from "../ApiContext";
+import CashDocumentViewer from "../components/CashDocumentViewer";
 import {
   getCalendarDate,
   getInvoiceDateStatus,
@@ -256,7 +257,9 @@ export default function InvoicesPage({
       : paymentsInvoice
         ? ".invoice-reconciliation-modal:not(.invoice-association-modal)"
         : selectedInvoice
-          ? ".invoice-preview-modal.only-document"
+          ? (/\.(jpg|jpeg|png|webp|pdf)($|[?#])/i.test(getInvoiceDocumentUrl(selectedInvoice))
+              ? null
+              : ".invoice-preview-modal.only-document")
           : manualOpen
             ? ".invoice-manual-modal"
             : null;
@@ -277,6 +280,10 @@ useEffect(() => {
 
   useEffect(() => {
     if (!selectedInvoice) return undefined;
+
+    if (/\.(jpg|jpeg|png|webp|pdf)($|[?#])/i.test(
+      getInvoiceDocumentUrl(selectedInvoice)
+    )) return undefined;
 
     function handlePreviewPointerDown(event) {
       if (!invoicePreviewRef.current?.contains(event.target)) {
@@ -813,12 +820,51 @@ useEffect(() => {
   }
 
   const selectedInvoiceRawUrl = getInvoiceDocumentUrl(selectedInvoice);
-  const protectedInvoice = useProtectedFiles([selectedInvoiceRawUrl]);
+  const useSharedDocumentViewer =
+    /\.(jpg|jpeg|png|webp|pdf)($|[?#])/i.test(selectedInvoiceRawUrl);
+
+  const protectedInvoice = useProtectedFiles([
+    useSharedDocumentViewer ? null : selectedInvoiceRawUrl
+  ]);
   const selectedInvoiceDocumentUrl = protectedInvoice.urls[0];
-  const selectedInvoiceIsImage = /\.(jpg|jpeg|png|webp)($|[?#])/i.test(selectedInvoiceRawUrl);
+  const selectedInvoiceIsImage = /\.(jpg|jpeg|png|webp|pdf)($|[?#])/i.test(selectedInvoiceRawUrl);
   const selectedInvoicePreviewUrl = selectedInvoiceDocumentUrl && /\.pdf$/i.test(selectedInvoiceRawUrl)
     ? `${selectedInvoiceDocumentUrl}#toolbar=0&navpanes=0&scrollbar=1&view=FitH`
     : selectedInvoiceDocumentUrl;
+
+  const [decodedInvoiceUrl, setDecodedInvoiceUrl] = useState(null);
+
+  useEffect(() => {
+    if (!selectedInvoiceDocumentUrl || !selectedInvoiceIsImage) return;
+
+    let active = true;
+    const image = new Image();
+    image.src = selectedInvoiceDocumentUrl;
+
+    image.decode().then(
+      () => {
+        if (active) setDecodedInvoiceUrl(selectedInvoiceDocumentUrl);
+      },
+      () => {
+        if (active) setDecodedInvoiceUrl(selectedInvoiceDocumentUrl);
+      }
+    );
+
+    return () => {
+      active = false;
+    };
+  }, [selectedInvoiceDocumentUrl, selectedInvoiceIsImage]);
+
+  const invoicePreviewReady =
+    !selectedInvoiceRawUrl ||
+    (!protectedInvoice.loading && (
+      Boolean(protectedInvoice.error) ||
+      Boolean(selectedInvoiceDocumentUrl && (
+        !selectedInvoiceIsImage ||
+        decodedInvoiceUrl === selectedInvoiceDocumentUrl
+      ))
+    ));
+
 
   return (
     <main className="main invoices-dashboard-page">
@@ -1293,7 +1339,9 @@ useEffect(() => {
             );
           })
         ) : (
-          <p className="small-muted">Nessuna fattura disponibile con i filtri selezionati.</p>
+          <p className="invoice-list-empty" role="status">
+            Nessuna fattura disponibile.
+          </p>
         )}
 
         {filteredInvoices.length ? (
@@ -1856,7 +1904,14 @@ useEffect(() => {
         </div>
       ) : null}
 
-     {selectedInvoice ? (
+     {selectedInvoice && useSharedDocumentViewer ? (
+        <CashDocumentViewer
+          key={selectedInvoiceRawUrl}
+          fileUrl={selectedInvoiceRawUrl}
+          autoOpen
+          onDismiss={closeInvoicePreview}
+        />
+      ) : selectedInvoice && invoicePreviewReady ? (
   <div className="invoice-preview-backdrop">
     <div className="invoice-preview-modal only-document" ref={invoicePreviewRef}>
       <button

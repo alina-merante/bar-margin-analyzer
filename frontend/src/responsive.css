@@ -12186,3 +12186,77 @@ button:not(.invoice-manual-submit) {
     gap: 10px !important;
   }
 }
+
+/* Fatture: stato vuoto compatto e simmetrico */
+.dashboard-shell .invoices-dashboard-page :has(> .invoice-list-empty) {
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 0 !important;
+}
+
+.dashboard-shell .invoices-dashboard-page .invoice-list-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 76px;
+  padding: 20px 16px;
+  margin: 0 !important;
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #857361;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell .invoices-dashboard-page .invoice-list-empty {
+    min-height: 64px;
+    padding: 16px 12px;
+    font-size: 13px;
+  }
+}
+
+/* === DOCUMENTI: RENDERING PDF CONDIVISO === */
+
+.dashboard-shell .cash-history-document-dialog.is-pdf {
+    width: min(760px, calc(100vw - 24px));
+}
+
+.dashboard-shell .pdf-document-preview {
+    min-width: 0;
+    background: #fff;
+}
+
+.dashboard-shell .pdf-document-preview canvas {
+    display: block;
+    max-width: none;
+    margin: 0 auto;
+    background: #fff;
+}
+
+.dashboard-shell .pdf-document-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 8px;
+    position: sticky;
+    left: 0;
+    top: 0;
+    background: #fffcf7;
+}
+
+.dashboard-shell .pdf-document-pagination button {
+    width: 40px;
+    height: 40px;
+    border: 1px solid #e5d4bf;
+    border-radius: 8px;
+    background: #fff;
+    color: #795025;
+    font-size: 22px;
+}
+
+.dashboard-shell .pdf-document-pagination button:disabled {
+    opacity: .4;
+}

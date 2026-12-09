@@ -125,8 +125,12 @@ Su smartphone le schede sono espandibili; su tablet e desktop
 i dettagli sono direttamente visibili.
 
 Il componente condiviso `src/components/CashDocumentViewer.jsx`
-gestisce la visualizzazione protetta dei documenti originali,
-il caricamento su richiesta e lo zoom delle immagini.
+gestisce l'anteprima autenticata di immagini e PDF nelle fatture,
+nelle chiusure di cassa e nell'archivio documenti.
+
+Il rendering PDF utilizza `PdfDocumentPreview.jsx` e PDF.js
+(5.5.207, compatibile con Node.js 20), con caricamento dinamico,
+zoom e navigazione multipagina.
 
 Lo storico distingue chiusure approvate, annullate e scartate.
 Gli importi non contabilizzati utilizzano uno stile neutro.

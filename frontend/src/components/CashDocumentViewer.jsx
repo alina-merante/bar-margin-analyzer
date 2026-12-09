@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import PdfDocumentPreview from "./PdfDocumentPreview";
 import { useProtectedFiles } from "../ApiContext";
 
 export default function CashDocumentViewer({ fileUrl, autoOpen = false, onDismiss }) {
@@ -8,6 +9,13 @@ export default function CashDocumentViewer({ fileUrl, autoOpen = false, onDismis
   const triggerRef = useRef(null);
   const [imageError, setImageError] = useState(false);
   const isImage = /[.](png|jpe?g|webp)$/i.test(fileUrl || "");
+
+  const isPdf = /[.]pdf($|[?#])/i.test(fileUrl || "");
+  const [pdfReady, setPdfReady] = useState(false);
+  const [pdfError, setPdfError] = useState(false);
+
+  const handlePdfReady = useCallback(() => setPdfReady(true), []);
+  const handlePdfError = useCallback(() => setPdfError(true), []);
 
   const original = useProtectedFiles([
     requestedUrl === fileUrl ? fileUrl : null
@@ -46,6 +54,8 @@ export default function CashDocumentViewer({ fileUrl, autoOpen = false, onDismis
           openDialog();
         }
       });
+    } else if (url && isPdf) {
+      if (pdfReady || pdfError) openDialog();
     } else if (url) {
       openDialog();
     }
@@ -54,7 +64,7 @@ export default function CashDocumentViewer({ fileUrl, autoOpen = false, onDismis
       active = false;
     };
   }, [requestedUrl, fileUrl, url, original.loading,
-      original.error, isImage]);
+      original.error, isImage, isPdf, pdfReady, pdfError]);
 
   if (!fileUrl) return null;
 
@@ -84,13 +94,15 @@ export default function CashDocumentViewer({ fileUrl, autoOpen = false, onDismis
 
       <dialog
         ref={dialogRef}
-        className={`cash-history-document-dialog${zoomed ? " is-zoomed" : ""}`}
+        className={`cash-history-document-dialog${zoomed ? " is-zoomed" : ""}${isPdf ? " is-pdf" : ""}`}
         aria-label="Documento originale"
         onClose={() => {
           setRequestedUrl(null);
           onDismiss?.();
           setZoomed(false);
           setImageError(false);
+          setPdfReady(false);
+          setPdfError(false);
           requestAnimationFrame(() => {
             triggerRef.current?.focus({ preventScroll: true });
           });
@@ -98,7 +110,7 @@ export default function CashDocumentViewer({ fileUrl, autoOpen = false, onDismis
       >
         <header>
 
-        {url && /[.](png|jpe?g|webp)$/i.test(fileUrl) && (
+        {url && (isImage || isPdf) && !pdfError && !imageError && (
           <div className="cash-document-zoom-controls">
             <button type="button"
               aria-label="Riduci documento"
@@ -147,13 +159,19 @@ export default function CashDocumentViewer({ fileUrl, autoOpen = false, onDismis
         </header>
 
         <div className="cash-document-scroll">
-      {(original.error || imageError) ? (
+      {(original.error || imageError || pdfError) ? (
           <p className="cash-history-document-error" role="status">
             Documento originale non disponibile.
           </p>
         ) : url ? (
-          /[.]pdf$/i.test(fileUrl) ? (
-            <iframe src={url} title="Documento originale" />
+          isPdf ? (
+            <PdfDocumentPreview
+              key={url}
+              url={url}
+              zoomed={zoomed}
+              onReady={handlePdfReady}
+              onError={handlePdfError}
+            />
           ) : /[.](png|jpe?g|webp)$/i.test(fileUrl) ? (
             <button
               type="button"
@@ -164,7 +182,7 @@ export default function CashDocumentViewer({ fileUrl, autoOpen = false, onDismis
             >
               <img
                 src={url}
-                alt="Documento originale della chiusura"
+                alt="Documento originale"
               />
             </button>
           ) : (
