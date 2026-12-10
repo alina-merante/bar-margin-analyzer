@@ -30,6 +30,7 @@ from app.models import (
     SaleLine,
     Transaction,
 )
+from app.models.bank_import_draft import BankImportDraft
 from app.routers.documents import create_bank_document
 
 router = APIRouter(prefix="/imports", tags=["imports"])
@@ -169,6 +170,22 @@ def import_bank_csv(
             current_context, DelegablePermission.DOCUMENTS_UPLOAD
         )
 
+        if document_id is not None:
+            linked_draft = db.scalar(
+                select(BankImportDraft.id).where(
+                    BankImportDraft.document_id == document_id
+                )
+            )
+
+            if linked_draft is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Il documento è associato a una bozza bancaria. "
+                        "Utilizza la procedura di revisione dedicata."
+                    ),
+                )
+
         if month:
             document, created_paths = create_bank_document(
                 file.filename,
@@ -232,6 +249,8 @@ def import_bank_transactions(
     db: Session,
     document_id: int | None,
     bar_id: int,
+    *,
+    force_import_indices: set[int] | None = None,
 ) -> dict[str, int]:
     if document_id is not None:
         document_exists = db.scalar(
@@ -259,7 +278,9 @@ def import_bank_transactions(
     existing_counts = {}
     seen_counts = Counter()
 
-    for date, description, amount in rows:
+    force_import_indices = force_import_indices or set()
+
+    for index, (date, description, amount) in enumerate(rows):
         category_id = None
         lower_description = description.lower()
         for rule in rules:
@@ -281,11 +302,12 @@ def import_bank_transactions(
                 )
             )
 
-        seen_counts[key] += 1
+        if index not in force_import_indices:
+            seen_counts[key] += 1
 
-        if seen_counts[key] <= existing_counts[key]:
-            skipped_rows += 1
-            continue
+            if seen_counts[key] <= existing_counts[key]:
+                skipped_rows += 1
+                continue
 
         db.add(
             Transaction(

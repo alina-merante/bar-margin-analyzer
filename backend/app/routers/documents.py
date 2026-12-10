@@ -32,6 +32,7 @@ from app.config import (
 )
 from app.permissions import DelegablePermission
 from app.models.document import Document
+from app.models.bank_import_draft import BankImportDraft
 from app.models.cash_closure_intake import CashClosureIntake
 from app.models.daily_cash_closure import DailyCashClosure
 from app.models.transaction import Transaction
@@ -1000,6 +1001,21 @@ def delete_document(
     )
 
     require_financial_permissions(context, required_permission)
+
+    linked_bank_draft = db.scalar(
+        select(BankImportDraft.id).where(
+            BankImportDraft.document_id == document.id
+        )
+    )
+
+    if linked_bank_draft is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Il documento è associato a una bozza bancaria "
+                "e non può essere eliminato definitivamente."
+            ),
+        )
 
     if any(intake.status == "approved" for intake in intakes):
         raise HTTPException(
