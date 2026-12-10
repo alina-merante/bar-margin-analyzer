@@ -102,6 +102,52 @@ scripts/verify-clean-bootstrap.sh
 - L'import crea movimenti `Transaction`; non crea automaticamente `Payment` e
   non produce costi nel P&L.
 
+#### Lettura degli estratti conto PDF (servizi backend, senza endpoint)
+
+Sono disponibili soltanto i servizi di estrazione e interpretazione dei PDF
+nativi; non sono ancora collegati ad API, interfaccia, archivio o database e
+non registrano alcun movimento.
+
+- `app/services/bank_pdf_text.py`: valida il PDF e, con `pdfinfo` e
+  `pdftotext -bbox` e `pdfimages -list` (Poppler), restituisce le parole
+  con coordinate per pagina. L'XML viene validato tramite defusedxml.
+  Le pagine con testo insufficiente o superficie raster significativa
+  (soglia euristica del 15%) sono segnate `needs_ocr`.
+  L'OCR bancario non è ancora implementato.
+  I processi sono avviati senza shell, su file temporanei privati,
+  con timeout, limite di output e memoria virtuale tramite prlimit.
+  Il testo dei documenti non viene scritto nei log.
+- `app/services/bank_statement_parser.py`: interpreta le pagine
+  (`PageContent`, indipendenti dalla sorgente del testo) in movimenti con
+  importo `Decimal` con segno, pagina, coordinate, campi da verificare, righe non
+  valide, saldi, quadratura e completezza. Non assume un layout unico, non
+  corregge in silenzio i dati ambigui e non elimina i movimenti identici.
+  Conserva le righe riconosciute come possibili movimenti non interpretabili.
+  Segnala importi e date valuta ambigui, segni non verificabili, saldi
+  contrastanti e associazioni incerte tra righe consecutive.
+- `app/services/bank_statement_common.py`: `StatementLimits`, tipi ed errori
+  condivisi. Limiti predefiniti: 20 MiB, 30 pagine, 5000 movimenti,
+  300000 parole, 30 s, 32 MiB di output e 512 MiB di memoria virtuale
+  per processo Poppler. Sono modificabili con le variabili
+  `BANK_STATEMENT_MAX_PDF_BYTES`, `BANK_STATEMENT_MAX_PAGES`,
+  `BANK_STATEMENT_MAX_TRANSACTIONS`, `BANK_STATEMENT_MAX_WORDS`,
+  `BANK_STATEMENT_TOOL_TIMEOUT_SECONDS`, `BANK_STATEMENT_MAX_TOOL_OUTPUT_BYTES`
+  `BANK_STATEMENT_MAX_TOOL_MEMORY_BYTES`
+  e `BANK_STATEMENT_MIN_PAGE_TEXT_CHARS`.
+  Il Dockerfile include util-linux per garantire la disponibilità di prlimit.
+  Il limite per processo non sostituisce il futuro controllo della concorrenza.
+- I test usano solo PDF sintetici generati con pdf-lib
+  (`backend/tests/fixtures/bank_pdf/generate_pdfs.mjs`, richiede Node.js e
+  `frontend/node_modules`): `test_bank_pdf_text.py` e
+  `test_bank_statement_parser.py`, `test_bank_statement_review.py`
+  e `test_bank_pdf_*_review.py`.
+- Validazione fase 1: 161 test specifici superati; suite backend completa
+  con 756 test superati e 5 skipped. Build Docker isolata riuscita
+  e disponibilità di Poppler con prlimit verificata.
+- Restano da implementare persistenza delle bozze, API, revisione manuale,
+  OCR bancario e integrazione con la deduplicazione.
+  La compatibilità con estratti conto reali deve ancora essere validata.
+
 ### Chiusure di cassa
 
 Le chiusure sono caricate da `POST /documents/upload` con `section` `cash` o
