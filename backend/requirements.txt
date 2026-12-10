@@ -10,3 +10,4 @@ Pillow
 pillow-heif
 openai
 argon2-cffi>=23.1.0,<26
+defusedxml==0.7.1
