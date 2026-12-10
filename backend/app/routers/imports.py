@@ -1,4 +1,5 @@
 import csv
+from collections import Counter
 import datetime as dt
 import os
 import re
@@ -7,7 +8,7 @@ from io import StringIO
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import require_session_csrf
@@ -255,6 +256,9 @@ def import_bank_transactions(
     imported_rows = 0
     skipped_rows = 0
 
+    existing_counts = {}
+    seen_counts = Counter()
+
     for date, description, amount in rows:
         category_id = None
         lower_description = description.lower()
@@ -264,17 +268,22 @@ def import_bank_transactions(
                 break
 
         counterparty = extract_counterparty(description)
-        existing_transaction = db.scalar(
-            select(Transaction.id).where(
-                Transaction.bar_id == bar_id,
-                Transaction.date == date,
-                Transaction.description == description,
-                Transaction.amount == amount,
-                Transaction.counterparty == counterparty,
-            )
-        )
+        key = (date, description, amount, counterparty)
 
-        if existing_transaction is not None:
+        if key not in existing_counts:
+            existing_counts[key] = db.scalar(
+                select(func.count(Transaction.id)).where(
+                    Transaction.bar_id == bar_id,
+                    Transaction.date == date,
+                    Transaction.description == description,
+                    Transaction.amount == amount,
+                    Transaction.counterparty == counterparty,
+                )
+            )
+
+        seen_counts[key] += 1
+
+        if seen_counts[key] <= existing_counts[key]:
             skipped_rows += 1
             continue
 

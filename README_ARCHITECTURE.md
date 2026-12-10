@@ -444,3 +444,26 @@ errori e tentativi di ricaricamento.
 
 I test backend sono in
 `backend/tests/test_cash_closure_annulment.py`.
+
+### Bank import — Phase 2: occurrence-based deduplication
+
+Bank transaction imports now preserve legitimate identical movements
+by comparing incoming occurrences against existing transaction counts.
+
+- Existing tenant-scoped transaction identity is preserved.
+- Only occurrences exceeding the existing count are imported.
+- Existing transactions and document associations remain unchanged.
+- No database schema changes or migrations are required.
+- Existing transaction rollback and tenant isolation are preserved.
+- Concurrent API imports were tested using an isolated PostgreSQL 16 database.
+
+Validation:
+- Targeted regression: 141 passed.
+- PostgreSQL concurrent import test: 1 passed.
+- Full backend regression: 679 passed, 6 skipped.
+
+Remaining limitations:
+- Identical movements from different bank accounts or partially overlapping
+  statements cannot always be distinguished using the current identity.
+- Ambiguous matches require explicit human review in the future PDF/OCR workflow.
+- The concurrent API test does not cover every possible transaction interleaving.

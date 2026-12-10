@@ -100,14 +100,23 @@ def bank_document_db(tmp_path):
 
 
 @pytest.fixture
-def authenticated_bank_import_environment(tmp_path, monkeypatch):
-    engine = create_engine(f"sqlite:///{tmp_path / 'bank-import.db'}")
+def authenticated_bank_import_environment(tmp_path, monkeypatch, request):
+    use_postgres = getattr(request, "param", False)
+    if use_postgres:
+        url = os.getenv("TEST_BANK_RACE_POSTGRESQL_URL")
+        if not url:
+            pytest.skip("Temporary PostgreSQL not configured")
+    else:
+        url = f"sqlite:///{tmp_path / 'bank-import.db'}"
 
-    @event.listens_for(engine, "connect")
-    def enable_foreign_keys(dbapi_connection, _connection_record):
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
+    engine = create_engine(url)
+
+    if not use_postgres:
+        @event.listens_for(engine, "connect")
+        def enable_foreign_keys(dbapi_connection, _connection_record):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
 
     Base.metadata.create_all(engine)
     test_sessionmaker = sessionmaker(bind=engine, autoflush=False, autocommit=False)
@@ -1610,3 +1619,155 @@ def test_two_closures_same_day_are_saved_and_exact_duplicate_is_rejected(cash_up
         assert sorted(c.closure_number for c in closures) == ["501", "502"]
         assert session.scalars(select(DailyCashClosure)).all() == []
         assert len(session.scalars(select(Document)).all()) == 2
+
+
+@pytest.mark.parametrize(
+    "first_count, second_count, expected_imported, expected_skipped",
+    [
+        (1, 1, 0, 1),
+        (2, 2, 0, 2),
+        (2, 3, 1, 2),
+        (3, 2, 0, 2),
+        (1, 4, 3, 1),
+    ],
+)
+def test_bank_import_preserves_identical_movement_occurrences(
+    authenticated_bank_import_environment,
+    first_count,
+    second_count,
+    expected_imported,
+    expected_skipped,
+):
+    client, sessionmaker, csrf_token, bar_id = (
+        authenticated_bank_import_environment
+    )
+
+    header = b"date,description,amount\n"
+    row = b"2026-07-18,Card payment - Supplier A,-25.00\n"
+
+    first = post_bank_csv(
+        client, csrf_token, "first.csv",
+        header + row * first_count,
+        {"month": "2026-07"},
+    )
+    assert first.status_code == 200, first.text
+    assert first.json() == {
+        "imported_rows": first_count,
+        "skipped_rows": 0,
+    }
+
+    with sessionmaker() as db:
+        original_links = {
+            t.id: t.document_id
+            for t in db.scalars(select(Transaction)).all()
+        }
+
+    second = post_bank_csv(
+        client, csrf_token, "second.csv",
+        header + row * second_count,
+        {"month": "2026-07"},
+    )
+    assert second.status_code == 200, second.text
+    assert second.json() == {
+        "imported_rows": expected_imported,
+        "skipped_rows": expected_skipped,
+    }
+
+    with sessionmaker() as db:
+        transactions = db.scalars(select(Transaction)).all()
+        assert len(transactions) == max(first_count, second_count)
+        assert all(t.bar_id == bar_id for t in transactions)
+        assert all(t.amount == Decimal("-25.00") for t in transactions)
+
+        for transaction in transactions:
+            if transaction.id in original_links:
+                assert transaction.document_id == original_links[transaction.id]
+
+
+@pytest.mark.parametrize(
+    "authenticated_bank_import_environment",
+    [True],
+    indirect=True,
+)
+def test_concurrent_bank_imports_on_postgresql(
+    authenticated_bank_import_environment,
+    monkeypatch,
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    first, factory, first_csrf, bar_id = (
+        authenticated_bank_import_environment
+    )
+
+    with factory.begin() as db:
+        user = User(
+            email="second-bank-import@example.test",
+            password_hash=hash_password(TEST_PASSWORD),
+        )
+        db.add(user)
+        db.flush()
+        db.add(UserBarMembership(
+            user_id=user.id,
+            bar_id=bar_id,
+            role=MembershipRole.owner,
+        ))
+
+    with TestClient(first.app) as second:
+        csrf = second.get("/auth/csrf").json()["csrf_token"]
+        login = second.post(
+            "/auth/login",
+            headers={
+                "Origin": ALLOWED_ORIGIN,
+                "X-CSRF-Token": csrf,
+            },
+            json={
+                "email": "second-bank-import@example.test",
+                "password": TEST_PASSWORD,
+            },
+        )
+        assert login.status_code == 200
+        second_csrf = login.json()["csrf_token"]
+
+        active = second.put(
+            "/auth/active-bar",
+            headers={
+                "Origin": ALLOWED_ORIGIN,
+                "X-CSRF-Token": second_csrf,
+            },
+            json={"bar_id": bar_id},
+        )
+        assert active.status_code == 200
+        second.headers["X-Expected-Bar-ID"] = str(bar_id)
+
+        barrier = Barrier(2)
+        content = (
+            b"date,description,amount\n"
+            b"2026-07-18,Card payment - Supplier A,-25.00\n"
+            b"2026-07-18,Card payment - Supplier A,-25.00\n"
+        )
+
+        def upload(item):
+            client, token = item
+            barrier.wait(timeout=15)
+            response = post_bank_csv(
+                client, token, "concurrent.csv",
+                content, {"month": "2026-07"},
+            )
+            assert response.status_code == 200, response.text
+            return response.json()["imported_rows"], response.json()["skipped_rows"]
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(
+                upload,
+                [(first, first_csrf), (second, second_csrf)],
+            ))
+
+        assert sorted(results) == [(0, 2), (2, 0)]
+
+    with factory() as db:
+        transactions = db.scalars(select(Transaction)).all()
+        assert len(transactions) == 2
+        assert all(t.bar_id == bar_id for t in transactions)
+        assert all(t.amount == Decimal("-25.00") for t in transactions)
+        assert len({t.document_id for t in transactions}) == 1
