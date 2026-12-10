@@ -93,10 +93,38 @@ scripts/verify-clean-bootstrap.sh
 - I campi principali sono data, descrizione, importo, controparte, categoria e
   `document_id`, FK nullable verso `Document.id`.
 - Le regole sono applicate durante `/imports/bank-csv`.
-- Quando la richiesta include il mese del documento, il CSV viene validato
+- Formati supportati: `.csv`, `.xlsx` (openpyxl) e `.xls` (xlrd). Tutti
+  richiedono le intestazioni `date`, `description` e `amount`; per Excel le
+  intestazioni non distinguono maiuscole e minuscole, le colonne aggiuntive sono
+  ignorate e i file con più fogli contenenti dati sono rifiutati. `date` è una
+  data Excel nativa o testo `YYYY-MM-DD`; `amount` è un numero con al più due
+  decimali, positivo o negativo.
+- I file Excel non eseguono macro né formule: sono letti soltanto i valori
+  salvati nel file e le formule senza valore, i valori di errore, i file
+  corrotti e i file oltre 5 MB, 5000 righe di dati o 20000 righe del foglio sono
+  rifiutati. defusedxml protegge openpyxl dalle espansioni di entità XML.
+- Le dipendenze backend `openpyxl==3.1.5`, `xlrd==2.0.2` e `defusedxml==0.7.1`
+  sono in `backend/requirements.txt`.
+- Il file Excel originale è archiviato come documento `bank` con estensione e
+  tipo `XLSX` o `XLS`; l'anteprima tabellare è fornita da
+  `GET /documents/{document_id}/table-preview`.
+- Quando la richiesta include il mese del documento, il file viene validato
   interamente prima di creare il documento. Document e nuove Transaction sono
   persistiti con un unico commit; in caso di errore il rollback non lascia
-  Document o Transaction parziali.
+  Document, file archiviati o Transaction parziali.
+- Il mese del documento è quello delle righe, se tutte appartengono allo
+  stesso mese, altrimenti il mese richiesto.
+- Il periodo originale dei documenti bancari è conservato nei campi nullable
+  `period_start` e `period_end`, introdotti dalla migrazione Alembic
+  `20261209_0018_add_document_period.py`.
+- Il periodo è calcolato prima della deduplicazione, così l'archivio mostra
+  le date originali anche quando alcuni o tutti i movimenti sono già presenti.
+- Per i documenti preesistenti senza periodo memorizzato rimane disponibile
+  il fallback basato sui movimenti associati.
+- L'anteprima tabellare mostra tutte le righe del documento originale,
+  comprese quelle escluse dall'importazione perché duplicate.
+- I movimenti importati da CSV, XLS e XLSX utilizzano la stessa logica
+  di riconciliazione bancaria, pagamento totale e parziale delle fatture.
 - La deduplicazione confronta data, descrizione, importo e controparte; le righe
   già importate vengono saltate.
 - L'import crea movimenti `Transaction`; non crea automaticamente `Payment` e

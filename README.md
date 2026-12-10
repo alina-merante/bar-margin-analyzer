@@ -7,7 +7,7 @@ ed economica dei bar.
 
 - Dashboard economica e indicatori di redditività.
 - Gestione fatture, scadenze e pagamenti.
-- Importazione movimenti bancari e dati POS.
+- Importazione movimenti bancari in formato CSV, XLS e XLSX e dati POS.
 - Riconciliazione bancaria.
 - Caricamento documenti e acquisizione fotografica.
 - Estrazione OCR, revisione e verifica delle chiusure di cassa.

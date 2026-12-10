@@ -10882,11 +10882,19 @@ button:not(:disabled):hover {
   vertical-align: middle;
 }
 
-.upload-redesign .upload-archive-table th:nth-child(1) { width: 31%; }
-.upload-redesign .upload-archive-table th:nth-child(2) { width: 20%; }
-.upload-redesign .upload-archive-table th:nth-child(3) { width: 15%; }
-.upload-redesign .upload-archive-table th:nth-child(4) { width: 17%; }
-.upload-redesign .upload-archive-table th:nth-child(5) { width: 17%; }
+.upload-redesign .upload-archive-table th:nth-child(1) { width: 28%; }
+.upload-redesign .upload-archive-table th:nth-child(2) { width: 18%; }
+.upload-redesign .upload-archive-table th:nth-child(3) { width: 22%; }
+.upload-redesign .upload-archive-table th:nth-child(4) { width: 12%; }
+.upload-redesign .upload-archive-table th:nth-child(5) { width: 20%; }
+
+@container upload-redesign (min-width: 921px) {
+  .upload-redesign .upload-archive-table td[data-label="Data"] {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+}
 
 .upload-redesign .upload-archive-document {
   display: grid;
@@ -10996,10 +11004,16 @@ button:not(:disabled):hover {
   cursor: pointer;
 }
 
-.upload-redesign :is(input, select):focus-visible,
+.upload-redesign :is(input:not([type="search"]), select):focus-visible,
 .upload-redesign .upload-category-panel:focus-visible {
   outline: 2px solid var(--upload-amber);
   outline-offset: 2px;
+}
+
+.upload-redesign input[type="search"]:focus {
+  border-color: #986021;
+  outline: none;
+  box-shadow: none;
 }
 
 @container upload-redesign (max-width: 920px) {
@@ -11017,11 +11031,11 @@ button:not(:disabled):hover {
 }
 
 @container upload-redesign (min-width: 701px) and (max-width: 920px) {
-  .upload-redesign .upload-archive-table th:nth-child(1) { width: 22%; }
-  .upload-redesign .upload-archive-table th:nth-child(2) { width: 15%; }
-  .upload-redesign .upload-archive-table th:nth-child(3) { width: 14%; }
-  .upload-redesign .upload-archive-table th:nth-child(4) { width: 17%; }
-  .upload-redesign .upload-archive-table th:nth-child(5) { width: 32%; }
+  .upload-redesign .upload-archive-table th:nth-child(1) { width: 20%; }
+  .upload-redesign .upload-archive-table th:nth-child(2) { width: 14%; }
+  .upload-redesign .upload-archive-table th:nth-child(3) { width: 24%; }
+  .upload-redesign .upload-archive-table th:nth-child(4) { width: 12%; }
+  .upload-redesign .upload-archive-table th:nth-child(5) { width: 30%; }
 
   .upload-redesign .upload-archive-actions {
     display: grid;
@@ -11702,6 +11716,13 @@ html[data-input-modality="pointer"] #root :is(
   .csv-document-table td {
     padding: 10px 8px;
     font-size: 12px;
+  }
+
+  .csv-document-table .csv-date {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+    font-variant-numeric: tabular-nums;
   }
 
   .dashboard-shell .archive-document-modal

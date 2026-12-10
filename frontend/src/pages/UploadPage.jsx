@@ -189,6 +189,20 @@ function getDocumentFileUrl(document) {
   return document?.file_url || "";
 }
 
+function isBankExcelDocument(document) {
+  return (
+    document?.section === "bank" &&
+    ["XLSX", "XLS"].includes((document.document_type || "").toUpperCase())
+  );
+}
+
+function usesTablePreview(document) {
+  return (
+    (document?.document_type || "").toUpperCase() === "CSV" ||
+    isBankExcelDocument(document)
+  );
+}
+
 // Componente React per gestire il caricamento e gli errori delle immagini
 function DocumentPreview({ document, onReady }) {
   const [imageErrors, setImageErrors] = useState(new Set());
@@ -209,7 +223,7 @@ function DocumentPreview({ document, onReady }) {
         preview.error ||
         file.error ||
         !file.urls[0] ||
-        (document.document_type || "").toUpperCase() !== "CSV"
+        !usesTablePreview(document)
       )
     ) {
       onReady?.();
@@ -344,6 +358,19 @@ function DocumentPreview({ document, onReady }) {
         fileUrl={fileUrl}
         filename={document.original_filename}
         onReady={onReady}
+      />
+    );
+  }
+
+  if (isBankExcelDocument(document) && fileUrl) {
+    return (
+      <CsvDocumentPreview
+        key={document.id}
+        fileUrl={fileUrl}
+        filename={document.original_filename}
+        onReady={onReady}
+        documentId={document.id}
+        format="excel"
       />
     );
   }
@@ -1117,6 +1144,7 @@ export default function UploadPage({
   handleUpload,
   uploading,
   uploadMessage,
+  uploadMessageVariant = "success",
   uploadError,
   handleInvoiceDocumentUpload,
   invoiceCategories = [],
@@ -1187,11 +1215,8 @@ export default function UploadPage({
   const documentPreviewRef = useRef(null);
   const [readyArchiveDocument, setReadyArchiveDocument] = useState(null);
 
-  const isArchiveCsv =
-    (selectedOtherDocument?.document_type || "").toUpperCase() === "CSV";
-
   const archivePreviewReady =
-    !isArchiveCsv ||
+    !usesTablePreview(selectedOtherDocument) ||
     readyArchiveDocument === selectedOtherDocument?.id;
 
   const archiveImageUrl = selectedOtherDocument &&
@@ -1836,7 +1861,7 @@ if (uploaded) setArchiveCategory("other");
             <p className="upload-feedback">Caricamento in corso...</p>
           ) : null}
           {uploadMessage ? (
-            <AlertBanner variant="success" onClose={() => dismiss("uploadMessage")}>
+            <AlertBanner variant={uploadMessageVariant} onClose={() => dismiss("uploadMessage")}>
               {formatUploadMessage(uploadMessage)}
             </AlertBanner>
           ) : null}

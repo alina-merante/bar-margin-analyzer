@@ -18,6 +18,7 @@ function formatEuro(value) {
   return new Intl.NumberFormat("it-IT", {
     style: "currency",
     currency: "EUR",
+    useGrouping: "always",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number(value) || 0);
@@ -319,11 +320,11 @@ export default function DashboardPage({
 
     <div>
       <strong>
-        Hai {previousOverdueInvoices.length} fatture da pagare.
+        Hai {previousOverdueInvoices.length} {previousOverdueInvoices.length === 1 ? "fattura arretrata" : "fatture arretrate"} da pagare.
       </strong>
       <p>
-        Totale arretrato: {formatEuro(previousOverdueInvoicesAmount)}. Controlla
-        le scadenze delle fatture scadute di quest'anno nella sezione Fatture.
+        Totale arretrato: {formatEuro(previousOverdueInvoicesAmount)}. Sono incluse
+        le fatture scadute dello stesso anno, nei mesi precedenti al mese selezionato.
       </p>
     </div>
 

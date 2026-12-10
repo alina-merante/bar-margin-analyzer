@@ -1,3 +1,4 @@
+import { formatBankImportMessage } from "./apiErrors.js";
 import { needsImageCompression } from "./documentUploadRules.js";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -241,6 +242,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
   const [insights, setInsights] = useState({ insights: [] });
 
   const [uploadMessage, setUploadMessage] = useState("");
+  const [uploadMessageVariant, setUploadMessageVariant] = useState("success");
   const [uploadError, setUploadError] = useState(null);
   const [uploading, setUploading] = useState(false);
 
@@ -1259,6 +1261,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
       setUploading(true);
       setUploadError(null);
       setUploadMessage("");
+      setUploadMessageVariant("success");
 
       const formData = new FormData();
       formData.append("file", file);
@@ -1275,16 +1278,27 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
       });
 
       if (!response.ok) {
-        throw new UploadApiError(await uploadErrorFromResponse(response));
+        throw new UploadApiError(await uploadErrorFromResponse(response, type === "bank" ? "bank" : undefined));
       }
 
       const result = await response.json();
 
-      setUploadMessage(
-        `Import ${type.toUpperCase()} completato: ${
-          result.imported_rows ?? 0
-        } righe importate.`
-      );
+      if (type === "bank") {
+        const imported = result.imported_rows ?? 0;
+        const skipped = result.skipped_rows ?? 0;
+
+        setUploadMessageVariant(
+          skipped > 0 || imported === 0 ? "warning" : "success"
+        );
+
+        setUploadMessage(formatBankImportMessage(imported, skipped));
+      } else {
+        setUploadMessage(
+          `Import ${type.toUpperCase()} completato: ${
+            result.imported_rows ?? 0
+          } righe importate.`
+        );
+      }
 
       await Promise.all([
   loadDashboardData(month),
@@ -1361,12 +1375,14 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
   }
 
   async function handleUnlinkInvoicePayment(invoiceId, linkId) {
+    setInvoiceReconciliationMessage("");
     const response = await fetch(`/api/invoices/${invoiceId}/payments/${linkId}`, {
       method: "DELETE",
     });
     const result = await responseJsonOrThrow(response);
     try {
       await loadDashboardData(month);
+      setInvoiceReconciliationMessage("Pagamento scollegato dalla fattura.");
     } catch (error) {
       console.error(error);
       setInvoiceReconciliationMessage(
@@ -1828,6 +1844,7 @@ previousOverdueInvoicesAmount={overdueInvoicesAmount}
                 handleUpload={handleUpload}
                 uploading={uploading}
                 uploadMessage={uploadMessage}
+                uploadMessageVariant={uploadMessageVariant}
                 uploadError={uploadError}
                 latestPosUploadDate={latestPosUploadDate}
                 latestBankUploadDate={latestBankUploadDate}

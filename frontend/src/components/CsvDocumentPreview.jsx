@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Papa from "papaparse";
+import { useTenantApi } from "../ApiContext";
 
 const PAGE_SIZE = 10;
 
@@ -21,6 +22,7 @@ function formatAmount(value) {
     style: "currency",
     currency: "EUR",
     minimumFractionDigits: 2,
+    useGrouping: "always",
   });
 }
 
@@ -34,7 +36,11 @@ export default function CsvDocumentPreview({
   fileUrl,
   filename,
   onReady,
+  documentId,
+  format = "csv",
 }) {
+  const api = useTenantApi();
+  const isExcel = format === "excel";
   const [result, setResult] = useState(null);
   const [page, setPage] = useState(1);
 
@@ -42,8 +48,35 @@ export default function CsvDocumentPreview({
     const controller = new AbortController();
     let active = true;
 
+    async function loadExcel() {
+      const response = await api.fetch(
+        `/api/documents/${encodeURIComponent(documentId)}/table-preview`
+      );
+
+      if (!response.ok) {
+        throw new Error("Non è possibile interpretare correttamente il file Excel.");
+      }
+
+      const table = await response.json();
+
+      if (active) {
+        setResult({
+          fileUrl,
+          fields: table.fields || [],
+          rows: table.rows || [],
+          error: "",
+        });
+        setPage(1);
+      }
+    }
+
     async function load() {
       try {
+        if (isExcel) {
+          await loadExcel();
+          return;
+        }
+
         const response = await fetch(fileUrl, {
           signal: controller.signal,
         });
@@ -93,7 +126,7 @@ export default function CsvDocumentPreview({
       active = false;
       controller.abort();
     };
-  }, [fileUrl]);
+  }, [fileUrl, api, documentId, isExcel]);
 
   const current =
     result?.fileUrl === fileUrl ? result : null;
@@ -164,7 +197,9 @@ export default function CsvDocumentPreview({
                           className={
                             field === "amount"
                               ? "csv-amount"
-                              : ""
+                              : field === "date"
+                                ? "csv-date"
+                                : ""
                           }
                         >
                           {field === "date"
@@ -199,7 +234,7 @@ export default function CsvDocumentPreview({
           {pageCount > 1 && (
             <nav
               className="upload-archive-pagination"
-              aria-label="Paginazione anteprima CSV"
+              aria-label={`Paginazione anteprima ${isExcel ? "Excel" : "CSV"}`}
             >
               <button
                 type="button"
@@ -230,7 +265,7 @@ export default function CsvDocumentPreview({
         download={filename}
         className="document-download-link"
       >
-        Scarica CSV
+        {isExcel ? "Scarica Excel" : "Scarica CSV"}
       </a>
     </div>
   );

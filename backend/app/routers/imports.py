@@ -30,6 +30,7 @@ from app.models import (
     Transaction,
 )
 from app.routers.documents import create_bank_document
+from app.services import bank_excel
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 operational_context = require_bar_permission(BarPermission.OPERATE)
@@ -135,8 +136,9 @@ def import_bank_csv(
         context, DelegablePermission.DOCUMENTS_UPLOAD
     )
 
-    if not file.filename or not file.filename.lower().endswith(".csv"):
-        raise HTTPException(status_code=400, detail="Please upload a CSV file")
+    extension = file.filename.rsplit(".", 1)[-1].lower() if file.filename and "." in file.filename else ""
+    if extension not in {"csv", *bank_excel.EXCEL_EXTENSIONS}:
+        raise HTTPException(status_code=400, detail="Please upload a CSV or Excel file")
 
     created_paths: list[str] = []
 
@@ -157,8 +159,11 @@ def import_bank_csv(
             if document is None:
                 raise HTTPException(status_code=404, detail="bank document not found")
 
-        content = file.file.read()
-        rows = parse_bank_csv(file.filename, content)
+        if extension == "csv":
+            content = file.file.read()
+        else:
+            content = file.file.read(bank_excel.MAX_EXCEL_BYTES + 1)
+        rows = parse_bank_file(file.filename, content)
 
         current_context = revalidate_active_bar_context(
             request, db, context.bar.id, lock=True
@@ -176,6 +181,7 @@ def import_bank_csv(
                 db,
                 context.bar.id,
                 created_by_user_id=current_context.user.id,
+                rows=rows,
             )
             document_id = document.id
 
@@ -193,6 +199,17 @@ def import_bank_csv(
             if os.path.exists(path):
                 os.remove(path)
         raise
+
+
+def parse_bank_file(filename: str, content: bytes) -> list[tuple[dt.date, str, Decimal]]:
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if extension not in bank_excel.EXCEL_EXTENSIONS:
+        return parse_bank_csv(filename, content)
+
+    try:
+        return bank_excel.parse_bank_excel(extension, content)
+    except bank_excel.BankExcelError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
 def parse_bank_csv(filename: str, content: bytes) -> list[tuple[dt.date, str, Decimal]]:
