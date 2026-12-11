@@ -32,6 +32,11 @@ from app.services.bank_statement_common import (
     BankStatementError,
     get_default_limits,
 )
+from app.services.bank_balance import (
+    StatementBalances,
+    calculate_balance,
+    calculate_running_balances,
+)
 from app.services.bank_pdf_text import extract_pdf_pages
 from app.services.bank_statement_parser import parse_statement
 from app.routers.upload_files import document_urls
@@ -95,6 +100,126 @@ def duplicate_candidates(db, draft):
     return candidates
 
 
+def review_balance_check(draft):
+    metadata = draft.extraction_metadata
+    original = metadata.get("balances") or {}
+
+    def money(key):
+        value = original.get(key)
+        return Decimal(value) if value is not None else None
+
+    balances = StatementBalances(
+        opening=money("opening"),
+        closing=money("closing"),
+        total_debits=money("total_debits"),
+        total_credits=money("total_credits"),
+    )
+
+    active_rows = [
+        row for row in draft.rows if not row.is_deleted
+    ]
+
+    incomplete_rows = [
+        row for row in active_rows
+        if row.booking_date is None
+        or not (row.description or "").strip()
+        or row.amount is None
+    ]
+
+    amounts = [
+        row.amount for row in active_rows
+        if row.amount is not None
+    ]
+
+    result = calculate_balance(amounts, balances).to_dict()
+
+    result.update({
+        "active_rows": len(active_rows),
+        "incomplete_rows": len(incomplete_rows),
+        "total_credits": format(
+            sum((a for a in amounts if a > 0), Decimal("0.00")), "f"
+        ),
+        "total_debits": format(
+            -sum((a for a in amounts if a < 0), Decimal("0.00")), "f"
+        ),
+        "calculated_closing": (
+            format(balances.opening + sum(amounts, Decimal("0.00")), "f")
+            if balances.opening is not None and amounts
+            else None
+        ),
+        "requires_ocr": bool(metadata.get("requires_ocr")),
+    })
+
+    result["calculation_complete"] = bool(
+        active_rows
+        and not incomplete_rows
+        and not result["requires_ocr"]
+    )
+
+    if not result["calculation_complete"]:
+        result["status"] = "not_available"
+        result["totals_status"] = "not_available"
+        result["actual"] = None
+        result["difference"] = None
+        result["calculated_closing"] = None
+        result["total_credits"] = None
+        result["total_debits"] = None
+        result["debit_credit_inversion_suspected"] = False
+
+    structure_changed = (
+        any(
+            row.is_deleted
+            and row.original_values.get("source") != "manual"
+            for row in draft.rows
+        )
+        or any(
+            "booking_date" not in row.original_values
+            or row.original_values.get("booking_date")
+                != row.booking_date.isoformat()
+            for row in active_rows
+            if row.booking_date is not None
+        )
+    )
+
+    result["running_balance_row_ids"] = []
+
+    if (
+        active_rows
+        and not incomplete_rows
+        and not result["requires_ocr"]
+        and not structure_changed
+    ):
+        status, inconsistent = calculate_running_balances([
+            (
+                row.amount,
+                Decimal(row.original_values["running_balance"])
+                if row.original_values.get("running_balance") is not None
+                else None,
+            )
+            for row in active_rows
+        ], opening=balances.opening, closing=balances.closing)
+
+        result["running_balance_status"] = status
+        result["running_balance_row_ids"] = [
+            active_rows[index].id for index in inconsistent
+        ]
+
+    result["running_balance_structure_changed"] = structure_changed
+
+    original_running_status = (
+        metadata.get("balance_check") or {}
+    ).get("running_balance_status", "not_available")
+
+    result["original_running_balance_status"] = original_running_status
+
+    result["unresolved_original_running_balance"] = (
+        original_running_status == "mismatch"
+        and result["running_balance_status"] == "not_available"
+    )
+
+    return result
+
+
 def draft_to_dict(draft):
     file_url, preview_url = document_urls(draft.document)
 
@@ -104,6 +229,7 @@ def draft_to_dict(draft):
         "version": draft.version,
         "extraction_method": draft.extraction_method,
         "extraction_metadata": draft.extraction_metadata,
+        "review_balance_check": review_balance_check(draft),
         "confirmation_result": draft.confirmation_result,
         "document": {
             "id": draft.document.id,
@@ -611,6 +737,11 @@ from app.routers.imports import (
 
 class DraftConfirmation(DraftVersion):
     review_acknowledged: bool = False
+    balance_override_acknowledged: bool = False
+    balance_override_reason: str | None = Field(
+        default=None,
+        max_length=1000,
+    )
     force_import_row_ids: list[int] = Field(
         default_factory=list,
         max_length=5000,
@@ -740,6 +871,45 @@ def confirm_draft(
             422, "Non ci sono movimenti validi da importare."
         )
 
+    balance_check = review_balance_check(draft)
+
+    anomalies = [
+        key for key in (
+            "status",
+            "totals_status",
+            "running_balance_status",
+        )
+        if balance_check[key] == "mismatch"
+    ]
+
+    if balance_check["unresolved_original_running_balance"]:
+        anomalies.append("unresolved_original_running_balance")
+
+    override_reason = (
+        payload.balance_override_reason or ""
+    ).strip()
+
+    if anomalies:
+        if not payload.balance_override_acknowledged or not override_reason:
+            raise HTTPException(
+                422,
+                detail={
+                    "code": "balance_override_required",
+                    "message": (
+                        "La quadratura presenta anomalie. "
+                        "Correggi i movimenti oppure conferma "
+                        "esplicitamente indicando una motivazione."
+                    ),
+                    "anomalies": anomalies,
+                    "review_balance_check": balance_check,
+                },
+            )
+    elif payload.balance_override_acknowledged or override_reason:
+        raise HTTPException(
+            422,
+            "Non è presente alcuna anomalia di quadratura da autorizzare.",
+        )
+
     try:
         result = import_bank_transactions(
             rows,
@@ -755,6 +925,17 @@ def confirm_draft(
         draft.confirmation_result = {
             **result,
             "review_acknowledged": True,
+            "review_balance_check": balance_check,
+            "balance_override": (
+                {
+                    "acknowledged": True,
+                    "reason": override_reason,
+                    "anomalies": anomalies,
+                    "authorized_by_user_id": context.user.id,
+                    "authorized_at": draft.confirmed_at.isoformat(),
+                }
+                if anomalies else None
+            ),
             "force_import_row_ids": sorted(forced_ids),
             "duplicate_candidates_seen": {
                 str(key): value

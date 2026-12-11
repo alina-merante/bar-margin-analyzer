@@ -104,3 +104,20 @@ L'accuratezza OCR su documenti reali eterogenei e
 l'utilizzo su dispositivi fisici richiedono ulteriori verifiche.
 
 Alcuni analytics per categoria e fornitore sono incompleti.
+
+### Importazione bancaria PDF — sviluppo in corso
+
+Nel branch `feature/bank-pdf-ocr` sono implementati il parser PDF
+nativo, il salvataggio delle bozze, le API di revisione, i controlli
+di quadratura, la gestione dei duplicati e la conferma esplicita
+dei movimenti prima dell'importazione.
+
+Il backend conserva il documento originale e registra le
+autorizzazioni motivate delle anomalie di quadratura.
+
+L'interfaccia di revisione, l'OCR dei PDF scansionati e delle
+fotografie e l'integrazione con il branch responsive sono ancora
+da completare.
+
+Dettagli tecnici e verifiche in
+[README_ARCHITECTURE.md](README_ARCHITECTURE.md).

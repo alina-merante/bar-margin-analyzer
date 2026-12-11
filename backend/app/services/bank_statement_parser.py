@@ -55,9 +55,15 @@ PARTIAL = "partial"
 REQUIRES_OCR = "requires_ocr"
 UNRECOGNIZED = "unrecognized"
 
-BALANCE_OK = "ok"
-BALANCE_MISMATCH = "mismatch"
-BALANCE_NOT_AVAILABLE = "not_available"
+from app.services.bank_balance import (
+    BALANCE_OK,
+    BALANCE_MISMATCH,
+    BALANCE_NOT_AVAILABLE,
+    StatementBalances,
+    BalanceCheck,
+    calculate_balance,
+    calculate_running_balances,
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -155,54 +161,6 @@ class InvalidRow:
             "code": self.code,
             "message": self.message,
             "bbox": list(self.bbox),
-        }
-
-
-@dataclass(frozen=True)
-class StatementBalances:
-    opening: Decimal | None = None
-    closing: Decimal | None = None
-    period_start: dt.date | None = None
-    period_end: dt.date | None = None
-    total_debits: Decimal | None = None
-    total_credits: Decimal | None = None
-
-    def to_dict(self) -> dict:
-        def money(value: Decimal | None) -> str | None:
-            return format(value, "f") if value is not None else None
-
-        return {
-            "opening": money(self.opening),
-            "closing": money(self.closing),
-            "period_start": self.period_start.isoformat() if self.period_start else None,
-            "period_end": self.period_end.isoformat() if self.period_end else None,
-            "total_debits": money(self.total_debits),
-            "total_credits": money(self.total_credits),
-        }
-
-
-@dataclass(frozen=True)
-class BalanceCheck:
-    status: str = BALANCE_NOT_AVAILABLE
-    expected: Decimal | None = None
-    actual: Decimal | None = None
-    difference: Decimal | None = None
-    debit_credit_inversion_suspected: bool = False
-    totals_status: str = BALANCE_NOT_AVAILABLE
-    running_balance_status: str = BALANCE_NOT_AVAILABLE
-
-    def to_dict(self) -> dict:
-        def money(value: Decimal | None) -> str | None:
-            return format(value, "f") if value is not None else None
-
-        return {
-            "status": self.status,
-            "expected": money(self.expected),
-            "actual": money(self.actual),
-            "difference": money(self.difference),
-            "debit_credit_inversion_suspected": self.debit_credit_inversion_suspected,
-            "totals_status": self.totals_status,
-            "running_balance_status": self.running_balance_status,
         }
 
 
@@ -1219,7 +1177,7 @@ class _Parser:
             total_credits=self.pick_total(self.total_credits, "avere"),
         )
         check = self.check_balances(transactions, balances)
-        check = self.check_running_balances(transactions, check)
+        check = self.check_running_balances(transactions, check, balances)
         self.flag_unverified_signs(transactions, check)
 
         layout_recognized = self.layout_ever
@@ -1453,23 +1411,19 @@ class _Parser:
             )
 
     def check_balances(self, transactions: list[ParsedTransaction], balances: StatementBalances) -> BalanceCheck:
-        actual = sum((item.amount for item in transactions), Decimal("0.00"))
-        credits = sum((item.amount for item in transactions if item.amount > 0), Decimal("0.00"))
-        debits = -sum((item.amount for item in transactions if item.amount < 0), Decimal("0.00"))
+        check = calculate_balance(
+            [item.amount for item in transactions],
+            balances,
+            debit_credit_layout=self.layout_uses_debit_credit(),
+        )
 
-        totals_status = BALANCE_NOT_AVAILABLE
-        if balances.total_debits is not None or balances.total_credits is not None:
-            matches = (
-                balances.total_debits is None or balances.total_debits == debits
-            ) and (balances.total_credits is None or balances.total_credits == credits)
-            totals_status = BALANCE_OK if matches else BALANCE_MISMATCH
-            if not matches:
-                self.warn(
-                    "totali_non_coincidenti",
-                    "I totali dare/avere indicati nel documento non coincidono con i movimenti letti.",
-                )
+        if check.totals_status == BALANCE_MISMATCH:
+            self.warn(
+                "totali_non_coincidenti",
+                "I totali dare/avere indicati nel documento non coincidono con i movimenti letti.",
+            )
 
-        if balances.opening is None or balances.closing is None:
+        if check.status == BALANCE_NOT_AVAILABLE:
             if balances.opening is not None or balances.closing is not None:
                 self.warn(
                     "saldo_parziale",
@@ -1482,66 +1436,50 @@ class _Parser:
                     "Nel documento non sono stati trovati i saldi: la quadratura non è verificabile.",
                     severity=INFO,
                 )
-            return BalanceCheck(
-                actual=actual if transactions else None, totals_status=totals_status
-            )
 
-        expected = balances.closing - balances.opening
-        if actual == expected:
-            return BalanceCheck(
-                status=BALANCE_OK, expected=expected, actual=actual,
-                difference=Decimal("0.00"), totals_status=totals_status,
-            )
-
-        inverted = (
-            self.layout_uses_debit_credit() and -actual == expected and actual != Decimal("0.00")
-        )
-        self.warn(
-            "quadratura_non_corretta",
-            "Il saldo iniziale più i movimenti letti non corrisponde al saldo finale: "
-            "potrebbero mancare movimenti o esserci errori di lettura.",
-        )
-        if inverted:
+        elif check.status == BALANCE_MISMATCH:
             self.warn(
-                "possibile_inversione_dare_avere",
-                "La quadratura torna invertendo dare e avere: verifica il segno dei movimenti.",
+                "quadratura_non_corretta",
+                "Il saldo iniziale più i movimenti letti non corrisponde al saldo finale: "
+                "potrebbero mancare movimenti o esserci errori di lettura.",
             )
-        return BalanceCheck(
-            status=BALANCE_MISMATCH, expected=expected, actual=actual,
-            difference=actual - expected, debit_credit_inversion_suspected=inverted,
-            totals_status=totals_status,
-        )
+            if check.debit_credit_inversion_suspected:
+                self.warn(
+                    "possibile_inversione_dare_avere",
+                    "La quadratura torna invertendo dare e avere: verifica il segno dei movimenti.",
+                )
+
+        return check
 
     def layout_uses_debit_credit(self) -> bool:
         return not self.single_amount_layout
 
-    def check_running_balances(self, transactions: list[ParsedTransaction], check: BalanceCheck) -> BalanceCheck:
-        pairs = [
-            (first, second)
-            for first, second in zip(transactions, transactions[1:])
-            if first.running_balance is not None and second.running_balance is not None
-        ]
-        if not pairs:
-            return check
+    def check_running_balances(
+        self,
+        transactions: list[ParsedTransaction],
+        check: BalanceCheck,
+        balances: StatementBalances,
+    ) -> BalanceCheck:
+        status, inconsistent = calculate_running_balances(
+            [
+                (item.amount, item.running_balance)
+                for item in transactions
+            ],
+            opening=balances.opening,
+            closing=balances.closing,
+        )
 
-        forward = [second.running_balance - first.running_balance == second.amount for first, second in pairs]
-        backward = [first.running_balance - second.running_balance == first.amount for first, second in pairs]
-        if all(forward) or all(backward):
-            status = BALANCE_OK
-        else:
-            status = BALANCE_MISMATCH
-            use_forward = sum(forward) >= sum(backward)
-            matches = forward if use_forward else backward
-            if any(matches):
-                for (first, second), matched in zip(pairs, matches):
-                    if not matched:
-                        (second if use_forward else first).flags.append(
-                            FieldIssue("amount", "saldo_progressivo_non_coerente", "Il saldo progressivo non torna con l'importo: verifica importo e segno.")
-                        )
+        if status == BALANCE_MISMATCH:
+            for index in inconsistent:
+                transactions[index].flags.append(
+                    FieldIssue("amount", "saldo_progressivo_non_coerente", "Il saldo progressivo non torna con l'importo: verifica importo e segno.")
+                )
+
             self.warn(
                 "saldo_progressivo_non_coerente",
                 "Il saldo progressivo indicato nel documento non è coerente con i movimenti letti.",
             )
+
         return replace(check, running_balance_status=status)
 
     def flag_unverified_signs(self, transactions: list[ParsedTransaction], check: BalanceCheck) -> None:

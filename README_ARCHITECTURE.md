@@ -467,3 +467,56 @@ Remaining limitations:
   statements cannot always be distinguished using the current identity.
 - Ambiguous matches require explicit human review in the future PDF/OCR workflow.
 - The concurrent API test does not cover every possible transaction interleaving.
+
+### Bank import — Phase 3: persistent drafts and review API
+
+Implemented on the independent branch `feature/bank-pdf-ocr`.
+
+- Persistent bank import drafts and editable review rows.
+- Original PDF preservation and SHA-256 duplicate detection per tenant.
+- Draft lifecycle: pending, confirmed, discarded; failed reserved.
+- Explicit human confirmation before importing transactions.
+- Version checks to prevent stale modifications.
+- Preservation of original extracted values and soft-deleted rows.
+- Duplicate candidate review with explicit forced-import decisions.
+- Shared balance calculation service, independent of document format.
+- Live reconciliation of opening balance, closing balance,
+  debit/credit totals and running balances.
+- Incomplete calculations are not exposed as definitive results.
+- Balance mismatches require explicit acknowledgement and a mandatory
+  reason, recorded with the authorizing user and timestamp.
+- Original running-balance anomalies cannot be silently ignored
+  when structural changes prevent recalculation.
+- Missing declared balances do not prevent manual confirmation.
+- Incomplete mandatory fields and required OCR block confirmation.
+- Tenant isolation, granular permissions and CSRF protection.
+- Protected original downloads and immediate permission revocation.
+- Generic document deletion and direct CSV attachment cannot bypass
+  the dedicated bank review workflow.
+- Atomic confirmation and upload rollback, including file cleanup.
+
+Migration:
+`20261210_0019_add_bank_import_drafts.py`
+
+The migration adds two tables without modifying existing tables.
+Its downgrade is blocked when bank import drafts exist.
+
+Validation (2026-12-11):
+- Targeted regression: 165 passed.
+- Full backend regression: 762 passed, 6 skipped.
+- PostgreSQL 16 isolated migration upgrade: passed.
+- Downgrade protection with persisted draft and row: passed.
+- Data preservation after rejected downgrade: passed.
+
+Remaining work and limitations:
+- Frontend review workflow and responsive interface.
+- Local OCR fallback for scanned PDFs and photographs.
+- Validation against heterogeneous real bank statements.
+- Running-balance verification may become unavailable after
+  structural changes; direction inference remains heuristic.
+- Extension of the shared balance service to CSV and Excel.
+- Final integration with `feature/responsive-ui`, including
+  reconciliation of the independent Alembic migration heads.
+- End-to-end and final integrated regression testing.
+
+The PWA database has not been migrated for this feature.
