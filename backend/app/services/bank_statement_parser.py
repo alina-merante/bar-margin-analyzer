@@ -32,6 +32,7 @@ from app.services.bank_statement_common import (
     Word,
     clean_text,
     get_default_limits,
+    numero_in_lettere,
 )
 
 MAX_ABSOLUTE_AMOUNT = Decimal(10) ** 10
@@ -973,7 +974,7 @@ class _Parser:
         if len(self.drafts) > self.limits.max_transactions:
             raise BankStatementError(
                 "troppi_movimenti",
-                f"Il documento contiene troppi movimenti (massimo {self.limits.max_transactions}). "
+                f"Il documento contiene troppi movimenti (massimo {numero_in_lettere(self.limits.max_transactions)}). "
                 "Dividilo in più file.",
             )
         self.current = draft

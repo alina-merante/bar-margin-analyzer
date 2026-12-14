@@ -136,7 +136,7 @@ def test_page_limit_is_enforced(bank_pdfs):
         extract_pdf_pages(bank_pdfs["a_dare_avere.pdf"], StatementLimits(max_pages=1))
 
     assert error.value.code == "pdf_troppe_pagine"
-    assert "massimo 1" in str(error.value)
+    assert "massimo uno" in str(error.value)
 
 
 def test_word_limit_is_enforced(bank_pdfs):

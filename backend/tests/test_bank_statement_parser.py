@@ -691,7 +691,7 @@ def test_transaction_limit_is_enforced():
         parse_pages([page_b(rows)], limits=StatementLimits(max_transactions=3))
 
     assert error.value.code == "troppi_movimenti"
-    assert "massimo 3" in str(error.value)
+    assert "massimo tre" in str(error.value)
     assert len(parse_pages([page_b(rows)], limits=StatementLimits(max_transactions=4)).transactions) == 4
 
 

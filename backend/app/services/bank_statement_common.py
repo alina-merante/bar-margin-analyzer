@@ -123,6 +123,67 @@ class PageContent:
     source: str = "pdf_text"
 
 
+
+_UNITS = (
+    "zero", "uno", "due", "tre", "quattro", "cinque",
+    "sei", "sette", "otto", "nove", "dieci", "undici",
+    "dodici", "tredici", "quattordici", "quindici",
+    "sedici", "diciassette", "diciotto", "diciannove",
+)
+_TENS = (
+    "", "", "venti", "trenta", "quaranta", "cinquanta",
+    "sessanta", "settanta", "ottanta", "novanta",
+)
+
+
+def numero_in_lettere(numero: int) -> str:
+    """Converte un intero non negativo in parole italiane."""
+    if isinstance(numero, bool) or not isinstance(numero, int):
+        raise ValueError("È richiesto un numero intero")
+    if numero < 0 or numero > 999999:
+        raise ValueError("Numero fuori dall'intervallo supportato")
+
+    def convert_small(n: int) -> str:
+        if n < 20:
+            return _UNITS[n]
+
+        if n < 100:
+            tens, unit = divmod(n, 10)
+            word = _TENS[tens]
+            if unit in (1, 8):
+                word = word[:-1]
+            return word + (_UNITS[unit] if unit else "")
+
+        hundreds, remainder = divmod(n, 100)
+        elide = remainder == 8 or 80 <= remainder < 90
+        prefix = (
+            ("cent" if elide else "cento")
+            if hundreds == 1
+            else _UNITS[hundreds] + ("cent" if elide else "cento")
+        )
+        return prefix + (convert_small(remainder) if remainder else "")
+
+    if numero < 1000:
+        result = convert_small(numero)
+    else:
+        thousands, remainder = divmod(numero, 1000)
+
+        if thousands == 1:
+            prefix = "mille"
+        else:
+            multiplier = convert_small(thousands)
+            if multiplier.endswith("uno"):
+                multiplier = multiplier[:-3] + "un"
+            prefix = multiplier + "mila"
+
+        result = prefix + (convert_small(remainder) if remainder else "")
+
+    if numero >= 20 and numero % 10 == 3:
+        result = result[:-3] + "tré"
+
+    return result
+
+
 def clean_text(value: str) -> str:
     """Toglie caratteri di controllo e normalizza gli spazi."""
     kept = (

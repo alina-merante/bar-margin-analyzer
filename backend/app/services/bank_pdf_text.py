@@ -32,6 +32,7 @@ from app.services.bank_statement_common import (
     Word,
     clean_text,
     get_default_limits,
+    numero_in_lettere,
 )
 
 logger = logging.getLogger(__name__)
@@ -454,7 +455,7 @@ def extract_pdf_pages(
         if page_count > limits.max_pages:
             raise _error(
                 "pdf_troppe_pagine",
-                f"Il documento ha troppe pagine (massimo {limits.max_pages}). "
+                f"Il documento ha troppe pagine (massimo {numero_in_lettere(limits.max_pages)}). "
                 "Dividilo in più file.",
             )
 
