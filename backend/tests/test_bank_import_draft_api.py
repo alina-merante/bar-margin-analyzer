@@ -1589,12 +1589,6 @@ def test_generic_endpoints_cannot_bypass_bank_review(
 
     expected_count = 2 if status == "confirmed" else 0
 
-    response = client.delete(
-        f"/documents/{document_id}",
-        headers=headers,
-    )
-    assert response.status_code == 409, response.text
-
     csv_content = (
         b"date,description,amount\n"
         b"2026-07-12,Movimento aggiuntivo,300.00\n"
@@ -1615,6 +1609,121 @@ def test_generic_endpoints_cannot_bypass_bank_review(
         document = db.get(Document, document_id)
         assert document is not None
         assert (directory / document.stored_filename).read_bytes() == pdf_content
+
+
+    with factory() as db:
+        before = [
+            (t.id, t.date, t.description, t.amount)
+            for t in db.scalars(
+                select(Transaction)
+                .where(Transaction.document_id == document_id)
+                .order_by(Transaction.id)
+            ).all()
+        ]
+
+    assert len(before) == expected_count
+
+    response = client.delete(
+        f"/documents/{document_id}",
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+
+    assert client.get(draft_url).status_code == 404
+    assert transaction_count(env) == expected_count
+
+    with factory() as db:
+        document = db.get(Document, document_id)
+        saved_draft = db.get(BankImportDraft, draft["id"])
+
+        assert document is not None
+        assert document.deleted_at is not None
+        assert document.deleted_by_user_id is not None
+        assert saved_draft is not None
+        assert saved_draft.status == status
+        assert len(saved_draft.rows) == len(draft["rows"])
+
+        assert (directory / document.stored_filename).read_bytes() == pdf_content
+
+        for saved_row, original_row in zip(saved_draft.rows, draft["rows"]):
+            assert saved_row.original_values == original_row["original_values"]
+            assert saved_row.flags == original_row["flags"]
+
+        for transaction_id, date, description, amount in before:
+            transaction = db.get(Transaction, transaction_id)
+            assert transaction is not None
+            assert transaction.document_id == document_id
+            assert transaction.date == date
+            assert transaction.description == description
+            assert transaction.amount == amount
+
+    history = client.get("/documents")
+    assert history.status_code == 200, history.text
+    assert all(item["id"] != document_id for item in history.json())
+
+    drafts = client.get(BASE, params={"status": "all"})
+    assert drafts.status_code == 200, drafts.text
+    assert all(item["id"] != draft["id"] for item in drafts.json()["items"])
+
+    response = client.delete(
+        f"/documents/{document_id}",
+        headers=headers,
+    )
+    assert response.status_code == 404
+
+    response = client.post(
+        f"{draft_url}/confirm",
+        headers=headers,
+        json={"version": 1, "review_acknowledged": True},
+    )
+    assert response.status_code == 404
+
+    response = client.post(
+        BASE,
+        headers=headers,
+        files={"file": ("ricaricato.pdf", pdf_content, "application/pdf")},
+        data={"month": "2026-07", "auto_import": "true"},
+    )
+    assert response.status_code == 201, response.text
+
+    uploaded = response.json()
+
+    assert uploaded["id"] != draft["id"]
+    assert uploaded["document"]["id"] != document_id
+    assert "restored_document" not in uploaded
+
+    assert uploaded["status"] == "confirmed"
+    assert transaction_count(env) == 2
+
+    if status == "confirmed":
+        result = uploaded["confirmation_result"]
+        assert result["previously_confirmed"] is True
+        assert result["imported_rows"] == 0
+        assert result["skipped_rows"] == 2
+        assert "previous_confirmation_draft_id" not in result
+
+    with factory() as db:
+        document = db.get(Document, document_id)
+        old_draft = db.get(BankImportDraft, draft["id"])
+        new_draft = db.get(BankImportDraft, uploaded["id"])
+
+        assert document.deleted_at is not None
+        assert document.deleted_by_user_id is not None
+        assert old_draft.document_deleted_at == document.deleted_at
+        assert old_draft.status == status
+        assert new_draft.document_deleted_at is None
+        assert new_draft.source_sha256 == old_draft.source_sha256
+
+    assert client.get(draft_url).status_code == 404
+
+    history = client.get("/documents")
+    assert history.status_code == 200
+    ids = {item["id"] for item in history.json()}
+    assert document_id not in ids
+    assert uploaded["document"]["id"] in ids
+
+    duplicate = upload(env, pdf_content)
+    assert duplicate.status_code == 409, duplicate.text
 
 
 @pytest.fixture
@@ -2486,5 +2595,595 @@ def test_bank_pdf_history_confirmed_actual_month(
             d["id"] == document_id for d in response.json()
         )
         assert visible == expected
+
+    assert transaction_count(env) == 2
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+def test_deleted_bank_pdf_protected_access(
+    protected_env, pdf_content, confirmed
+):
+    client, factory, headers, _, directory = protected_env
+    draft = create_draft(protected_env, pdf_content)
+    document_id = draft["document"]["id"]
+    url = draft["document"]["file_url"]
+
+    if confirmed:
+        response = client.post(
+            f"{BASE}/{draft['id']}/confirm",
+            headers=headers,
+            json={"version": 1, "review_acknowledged": True},
+        )
+        assert response.status_code == 200, response.text
+
+    original = client.get(url)
+    assert original.status_code == 200
+    assert original.content == pdf_content
+
+    response = client.delete(
+        f"/documents/{document_id}", headers=headers
+    )
+    assert response.status_code == 200, response.text
+    assert client.get(url).status_code == 404
+
+    response = client.post(
+        "/imports/bank-csv",
+        headers=headers,
+        files={
+            "file": (
+                "bypass.csv",
+                b"date,description,amount\n2026-07-12,Extra,100.00\n",
+                "text/csv",
+            )
+        },
+        data={"document_id": str(document_id)},
+    )
+    assert response.status_code == 404, response.text
+    assert transaction_count(protected_env) == (2 if confirmed else 0)
+
+    with factory() as db:
+        document = db.get(Document, document_id)
+        assert document.deleted_at is not None
+        assert (directory / document.stored_filename).read_bytes() == pdf_content
+
+    response = client.post(
+        BASE,
+        headers=headers,
+        files={"file": ("restore.pdf", pdf_content, "application/pdf")},
+        data={"month": "2026-07", "auto_import": "true"},
+    )
+    assert response.status_code == 201, response.text
+    uploaded = response.json()
+
+    assert uploaded["id"] != draft["id"]
+    assert uploaded["document"]["id"] != document_id
+    assert client.get(url).status_code == 404
+
+    downloaded = client.get(uploaded["document"]["file_url"])
+    assert downloaded.status_code == 200
+    assert downloaded.content == pdf_content
+
+    assert uploaded["status"] == "confirmed"
+
+    if confirmed:
+        assert uploaded["confirmation_result"]["previously_confirmed"]
+        assert uploaded["confirmation_result"]["imported_rows"] == 0
+    assert transaction_count(protected_env) == 2
+
+    with factory() as db:
+        document = db.get(Document, document_id)
+        assert document.deleted_at is not None
+        assert document.deleted_by_user_id is not None
+        assert (directory / document.stored_filename).read_bytes() == pdf_content
+
+
+def test_deleted_bank_csv_preserves_transactions(
+    protected_env, monkeypatch
+):
+    from app.routers import documents
+
+    client, factory, headers, bar_id, directory = protected_env
+
+    previews = directory / "previews"
+    previews.mkdir(exist_ok=True)
+
+    monkeypatch.setattr(
+        documents, "UPLOAD_DOCUMENTS_DIR", str(directory)
+    )
+    monkeypatch.setattr(
+        documents, "UPLOAD_PREVIEWS_DIR", str(previews)
+    )
+    monkeypatch.setattr(
+        documents, "get_document_path",
+        lambda filename: str(directory / filename),
+    )
+    monkeypatch.setattr(
+        documents, "get_preview_path",
+        lambda filename: str(previews / filename),
+    )
+    monkeypatch.setattr(
+        documents, "ensure_upload_dirs", lambda: None
+    )
+
+    content = (
+        b"date,description,amount\n"
+        b"2026-07-12,Pagamento fornitore,-100.00\n"
+        b"2026-07-13,Incasso POS,250.00\n"
+    )
+
+    def upload_csv():
+        return client.post(
+            "/imports/bank-csv",
+            headers=headers,
+            files={"file": ("bank.csv", content, "text/csv")},
+            data={"month": "2026-07"},
+        )
+
+    response = upload_csv()
+    assert response.status_code == 200, response.text
+    assert response.json()["imported_rows"] == 2
+
+    with factory() as db:
+        document = db.scalar(
+            select(Document).where(
+                Document.bar_id == bar_id,
+                Document.section == "bank",
+            )
+        )
+        document_id = document.id
+        url = document.file_url
+
+        before = [
+            (t.id, t.date, t.description, t.amount, t.document_id)
+            for t in db.scalars(
+                select(Transaction).where(
+                    Transaction.document_id == document_id
+                ).order_by(Transaction.id)
+            ).all()
+        ]
+
+    original = client.get(url)
+    assert original.status_code == 200, original.text
+    assert original.content == content
+
+    response = client.delete(
+        f"/documents/{document_id}", headers=headers
+    )
+    assert response.status_code == 200, response.text
+    assert client.get(url).status_code == 404
+
+    history = client.get("/documents")
+    assert history.status_code == 200
+    assert all(d["id"] != document_id for d in history.json())
+
+    with factory() as db:
+        document = db.get(Document, document_id)
+        assert document.deleted_at is not None
+        assert document.deleted_by_user_id is not None
+        assert (directory / document.stored_filename).read_bytes() == content
+
+        after = [
+            (t.id, t.date, t.description, t.amount, t.document_id)
+            for t in db.scalars(
+                select(Transaction).where(
+                    Transaction.document_id == document_id
+                ).order_by(Transaction.id)
+            ).all()
+        ]
+        assert after == before
+
+    response = client.post(
+        "/imports/bank-csv",
+        headers=headers,
+        files={"file": ("bank.csv", content, "text/csv")},
+        data={"document_id": str(document_id)},
+    )
+    assert response.status_code == 404, response.text
+
+    response = upload_csv()
+    assert response.status_code == 200, response.text
+    assert response.json()["imported_rows"] == 0
+    assert response.json()["skipped_rows"] == 2
+    assert transaction_count(protected_env) == 2
+
+
+@pytest.mark.parametrize(
+    "permissions,delete_status",
+    [
+        (["documents.view_all"], 403),
+        (["documents.delete"], 403),
+        (["documents.view_own", "documents.delete"], 404),
+        (["documents.view_all", "documents.delete"], 200),
+    ],
+)
+def test_bank_soft_delete_staff_permissions(
+    env, pdf_content, permissions, delete_status
+):
+    draft = create_draft(env, pdf_content)
+    document_id = draft["document"]["id"]
+
+    create_staff(env, permissions)
+    staff = staff_login(env)
+    client, factory, headers, _, _ = staff
+
+    response = client.delete(
+        f"/documents/{document_id}", headers=headers
+    )
+    assert response.status_code == delete_status, response.text
+
+    with factory() as db:
+        document = db.get(Document, document_id)
+        assert document is not None
+        assert (document.deleted_at is not None) == (
+            delete_status == 200
+        )
+
+
+@pytest.mark.parametrize(
+    "permissions,upload_status",
+    [
+        (["documents.view_all"], 403),
+        (["documents.upload"], 403),
+        (["documents.view_own", "documents.upload"], 201),
+        (["documents.view_all", "documents.upload"], 201),
+    ],
+)
+def test_bank_reupload_staff_permissions(
+    env, pdf_content, permissions, upload_status
+):
+    client, factory, headers, _, _ = env
+    draft = create_draft(env, pdf_content)
+    document_id = draft["document"]["id"]
+
+    response = client.delete(
+        f"/documents/{document_id}", headers=headers
+    )
+    assert response.status_code == 200, response.text
+
+    create_staff(env, permissions)
+    staff = staff_login(env)
+
+    response = upload(staff, pdf_content)
+    assert response.status_code == upload_status, response.text
+
+    with factory() as db:
+        document = db.get(Document, document_id)
+        assert document is not None
+        assert document.deleted_at is not None
+        assert document.deleted_by_user_id is not None
+
+    if upload_status == 201:
+        uploaded = response.json()
+        assert uploaded["id"] != draft["id"]
+        assert uploaded["document"]["id"] != document_id
+        assert "restored_document" not in uploaded
+
+    assert staff[0].get(
+        f"{BASE}/{draft['id']}"
+    ).status_code in (403, 404)
+
+    assert transaction_count(env) == 0
+
+
+def test_bank_soft_delete_preserves_payment(env, pdf_content):
+    from app.models.payment import Payment, PaymentMethod
+    from app.models.invoice import Invoice, InvoiceStatus
+    from app.models.invoice_payment_link import InvoicePaymentLink
+
+    client, factory, headers, bar_id, _ = env
+
+    draft = create_draft(env, pdf_content)
+    document_id = draft["document"]["id"]
+
+    response = client.post(
+        f"{BASE}/{draft['id']}/confirm",
+        headers=headers,
+        json={"version": 1, "review_acknowledged": True},
+    )
+    assert response.status_code == 200, response.text
+
+    with factory() as db:
+        transaction = db.scalar(
+            select(Transaction).where(
+                Transaction.document_id == document_id,
+                Transaction.amount < 0,
+            ).order_by(Transaction.id)
+        )
+        assert transaction is not None
+
+        transaction_id = transaction.id
+
+        payment = Payment(
+            bar_id=bar_id,
+            date=transaction.date,
+            amount=abs(transaction.amount),
+            method=PaymentMethod.bank_transfer,
+            counterparty=transaction.counterparty,
+            reference="Pagamento di test",
+            transaction_id=transaction_id,
+        )
+
+        db.add(payment)
+        db.flush()
+        payment_id = payment.id
+
+        invoice = Invoice(
+            bar_id=bar_id,
+            supplier=transaction.counterparty,
+            invoice_number="SOFT-DELETE-TEST",
+            issue_date=transaction.date,
+            due_date=transaction.date,
+            total=payment.amount,
+            vat=0,
+            status=InvoiceStatus.paid,
+        )
+        db.add(invoice)
+        db.flush()
+        invoice_id = invoice.id
+
+        link = InvoicePaymentLink(
+            bar_id=bar_id,
+            invoice_id=invoice_id,
+            payment_id=payment_id,
+        )
+        db.add(link)
+        db.flush()
+        link_id = link.id
+
+        before = (
+            payment.date,
+            payment.amount,
+            payment.counterparty,
+            payment.reference,
+            payment.transaction_id,
+        )
+        db.commit()
+
+    response = client.delete(
+        f"/documents/{document_id}", headers=headers
+    )
+    assert response.status_code == 200, response.text
+
+    with factory() as db:
+        payment = db.get(Payment, payment_id)
+        transaction = db.get(Transaction, transaction_id)
+
+        assert payment is not None
+        assert transaction is not None
+        assert transaction.document_id == document_id
+
+        assert (
+            payment.date,
+            payment.amount,
+            payment.counterparty,
+            payment.reference,
+            payment.transaction_id,
+        ) == before
+
+        assert payment.transaction.id == transaction_id
+        assert transaction.payment.id == payment_id
+
+        invoice = db.get(Invoice, invoice_id)
+        link = db.get(InvoicePaymentLink, link_id)
+
+        assert invoice is not None
+        assert invoice.status == InvoiceStatus.paid
+        assert invoice.total == payment.amount
+        assert link is not None
+        assert link.invoice_id == invoice_id
+        assert link.payment_id == payment_id
+        assert link.bar_id == bar_id
+        assert link.payment.transaction.id == transaction_id
+        assert len(invoice.payment_links) == 1
+
+    assert transaction_count(env) == 2
+
+
+def test_reupload_previously_corrected_pdf(env, pdf_content):
+    client, factory, headers, bar_id, _ = env
+
+    draft = create_draft(env, pdf_content)
+    document_id = draft["document"]["id"]
+    row_id = draft["rows"][0]["id"]
+    draft_url = f"{BASE}/{draft['id']}"
+
+    response = client.patch(
+        f"{draft_url}/rows/{row_id}",
+        headers=headers,
+        json={
+            "version": 1,
+            "description": "Pagamento Torrefazione Torino corretto",
+            "amount": "-137.50",
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    response = client.post(
+        f"{draft_url}/confirm",
+        headers=headers,
+        json={
+            "version": 2,
+            "review_acknowledged": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    confirmed = response.json()
+
+    def transaction_snapshot():
+        with factory() as db:
+            return [
+                (
+                    t.id,
+                    t.date,
+                    t.description,
+                    t.amount,
+                    t.document_id,
+                )
+                for t in db.scalars(
+                    select(Transaction).where(
+                        Transaction.bar_id == bar_id
+                    ).order_by(Transaction.id)
+                ).all()
+            ]
+
+    before = transaction_snapshot()
+    assert len(before) == 2
+
+    assert any(
+        item[2] == "Pagamento Torrefazione Torino corretto"
+        and str(item[3]) == "-137.50"
+        for item in before
+    )
+
+    previous_document_id = document_id
+
+    for _ in range(2):
+        response = client.delete(
+            f"/documents/{previous_document_id}",
+            headers=headers,
+        )
+        assert response.status_code == 200, response.text
+
+        response = client.post(
+            BASE,
+            headers=headers,
+            files={
+                "file": (
+                    "ricaricato.pdf",
+                    pdf_content,
+                    "application/pdf",
+                )
+            },
+            data={
+                "month": "2026-07",
+                "auto_import": "true",
+            },
+        )
+
+        assert response.status_code == 201, response.text
+        uploaded = response.json()
+
+        assert uploaded["status"] == "confirmed"
+        assert uploaded["document"]["id"] != previous_document_id
+
+        result = uploaded["confirmation_result"]
+        assert result["previously_confirmed"] is True
+        assert result["imported_rows"] == 0
+        assert result["skipped_rows"] == 2
+        assert "previous_confirmation_draft_id" not in result
+
+        for old_row, new_row in zip(
+            confirmed["rows"], uploaded["rows"]
+        ):
+            assert old_row["id"] != new_row["id"]
+
+            for key in (
+                "position",
+                "booking_date",
+                "value_date",
+                "description",
+                "amount",
+                "original_values",
+                "flags",
+                "is_deleted",
+            ):
+                assert old_row[key] == new_row[key]
+
+        assert len(uploaded["rows"]) == len(confirmed["rows"])
+        assert transaction_snapshot() == before
+
+        with factory() as db:
+            old_document = db.get(Document, previous_document_id)
+            new_draft = db.get(BankImportDraft, uploaded["id"])
+
+            assert old_document.deleted_at is not None
+            assert old_document.deleted_by_user_id is not None
+            assert new_draft.document_deleted_at is None
+
+            assert (
+                new_draft.confirmation_result[
+                    "previous_confirmation_draft_id"
+                ] == draft["id"]
+            )
+
+        listing = client.get(BASE, params={"status": "all"})
+        assert listing.status_code == 200, listing.text
+
+        item = next(
+            item for item in listing.json()["items"]
+            if item["id"] == uploaded["id"]
+        )
+
+        assert (
+            "previous_confirmation_draft_id"
+            not in item["confirmation_result"]
+        )
+
+        previous_document_id = uploaded["document"]["id"]
+
+    assert client.get(draft_url).status_code == 404
+
+    response = upload(env, pdf_content)
+    assert response.status_code == 409, response.text
+    assert transaction_snapshot() == before
+
+
+@pytest.mark.parametrize(
+    "permissions,expected_status",
+    [
+        (["documents.view_own", "documents.upload"], 409),
+        (["documents.view_all", "documents.upload"], 201),
+    ],
+)
+def test_bank_reupload_confirmed_staff_permissions(
+    env, pdf_content, permissions, expected_status
+):
+    client, factory, headers, _, _ = env
+
+    draft = create_draft(env, pdf_content)
+    document_id = draft["document"]["id"]
+
+    response = client.post(
+        f"{BASE}/{draft['id']}/confirm",
+        headers=headers,
+        json={
+            "version": 1,
+            "review_acknowledged": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    response = client.delete(
+        f"/documents/{document_id}",
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+
+    create_staff(env, permissions)
+    staff = staff_login(env)
+
+    response = upload(staff, pdf_content)
+    assert response.status_code == expected_status, response.text
+
+    if expected_status == 201:
+        uploaded = response.json()
+
+        assert uploaded["id"] != draft["id"]
+        assert uploaded["document"]["id"] != document_id
+        assert uploaded["status"] == "confirmed"
+
+        result = uploaded["confirmation_result"]
+        assert result["previously_confirmed"] is True
+        assert result["imported_rows"] == 0
+        assert "previous_confirmation_draft_id" not in result
+
+    assert staff[0].get(
+        f"{BASE}/{draft['id']}"
+    ).status_code in (403, 404)
+
+    with factory() as db:
+        document = db.get(Document, document_id)
+        assert document.deleted_at is not None
+        assert document.deleted_by_user_id is not None
 
     assert transaction_count(env) == 2

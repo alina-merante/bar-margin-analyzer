@@ -220,6 +220,17 @@ def review_balance_check(draft):
     return result
 
 
+def public_confirmation_result(draft):
+    if draft.confirmation_result is None:
+        return None
+
+    return {
+        key: value
+        for key, value in draft.confirmation_result.items()
+        if key != "previous_confirmation_draft_id"
+    }
+
+
 def draft_to_dict(draft):
     file_url, preview_url = document_urls(draft.document)
 
@@ -230,7 +241,7 @@ def draft_to_dict(draft):
         "extraction_method": draft.extraction_method,
         "extraction_metadata": draft.extraction_metadata,
         "review_balance_check": review_balance_check(draft),
-        "confirmation_result": draft.confirmation_result,
+        "confirmation_result": public_confirmation_result(draft),
         "document": {
             "id": draft.document.id,
             "month": draft.document.month,
@@ -319,6 +330,7 @@ def create_draft(
             BankImportDraft.bar_id == context.bar.id,
             BankImportDraft.source_sha256 == source_hash,
             BankImportDraft.status.in_(["pending", "confirmed"]),
+            BankImportDraft.document_deleted_at.is_(None),
         )
     )
 
@@ -327,6 +339,35 @@ def create_draft(
             409,
             "Questo documento è già stato caricato.",
         )
+
+    previously_confirmed = db.scalar(
+        select(BankImportDraft).where(
+            BankImportDraft.bar_id == context.bar.id,
+            BankImportDraft.source_sha256 == source_hash,
+            BankImportDraft.status == "confirmed",
+            BankImportDraft.document_deleted_at.is_not(None),
+        ).order_by(
+            BankImportDraft.confirmed_at.asc(),
+            BankImportDraft.id.asc(),
+        ).limit(1)
+    )
+
+    if previously_confirmed is not None:
+        scope = financial_read_scope(
+            context,
+            DelegablePermission.DOCUMENTS_VIEW_OWN,
+            DelegablePermission.DOCUMENTS_VIEW_ALL,
+        )
+
+        if scope == "own" and (
+            previously_confirmed.created_by_user_id != context.user.id
+            or previously_confirmed.document.created_by_user_id
+            != context.user.id
+        ):
+            raise HTTPException(
+                409,
+                "Questo documento è già stato caricato.",
+            )
 
     stored_filename = f"{uuid.uuid4()}.pdf"
     file_url = config.get_document_url(stored_filename)
@@ -404,7 +445,11 @@ def create_draft(
         db.add(draft)
         db.flush()
 
-        if auto_import and not result.needs_review:
+        if previously_confirmed is not None:
+            archive_previously_confirmed_pdf(
+                db, draft, previously_confirmed, context
+            )
+        elif auto_import and not result.needs_review:
             try_automatic_bank_import(db, draft, context)
 
         response = draft_to_dict(draft)
@@ -439,6 +484,7 @@ def scoped_drafts(context):
             BankImportDraft.bar_id == context.bar.id,
             Document.bar_id == context.bar.id,
             Document.section == "bank",
+            Document.deleted_at.is_(None),
         )
     )
 
@@ -515,7 +561,7 @@ def list_drafts(
                 "completeness": draft.extraction_metadata.get(
                     "completeness"
                 ),
-                "confirmation_result": draft.confirmation_result,
+                "confirmation_result": public_confirmation_result(draft),
             }
             for draft in drafts[:limit]
         ],
@@ -809,6 +855,61 @@ def check_pending_version(draft, version):
         )
 
 
+
+
+
+def archive_previously_confirmed_pdf(db, draft, previous, context):
+    from copy import deepcopy
+
+    # Preserve the previously reviewed values, including manual edits.
+    draft.rows.clear()
+    db.flush()
+
+    for row in previous.rows:
+        draft.rows.append(
+            BankImportDraftRow(
+                position=row.position,
+                booking_date=row.booking_date,
+                value_date=row.value_date,
+                description=row.description,
+                amount=row.amount,
+                original_values=deepcopy(row.original_values),
+                flags=deepcopy(row.flags),
+                is_deleted=row.is_deleted,
+            )
+        )
+
+    draft.extraction_metadata = deepcopy(
+        previous.extraction_metadata
+    )
+    draft.extraction_method = previous.extraction_method
+
+    draft.status = "confirmed"
+    draft.confirmed_at = utc_now()
+    draft.confirmed_by_user_id = context.user.id
+    draft.updated_at = utc_now()
+    draft.version += 1
+
+    draft.confirmation_result = {
+        "imported_rows": 0,
+        "skipped_rows": sum(
+            not row.is_deleted for row in previous.rows
+        ),
+        "previously_confirmed": True,
+        "previous_confirmation_draft_id": previous.id,
+        "review_acknowledged": False,
+        "automatic_import": False,
+        "review_balance_check": review_balance_check(draft),
+        "balance_override": None,
+        "force_import_row_ids": [],
+        "duplicate_candidates_seen": {},
+    }
+
+    draft.document.status = "Elaborato"
+    draft.document.result = "Estratto conto già acquisito"
+    draft.document.month = previous.document.month
+
+    db.flush()
 
 
 def try_automatic_bank_import(db, draft, context):

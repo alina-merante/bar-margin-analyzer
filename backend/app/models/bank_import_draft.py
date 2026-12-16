@@ -56,8 +56,8 @@ class BankImportDraft(Base):
             "bar_id",
             "source_sha256",
             unique=True,
-            sqlite_where=text("status IN ('pending', 'confirmed')"),
-            postgresql_where=text("status IN ('pending', 'confirmed')"),
+            sqlite_where=text("status IN ('pending', 'confirmed') AND document_deleted_at IS NULL"),
+            postgresql_where=text("status IN ('pending', 'confirmed') AND document_deleted_at IS NULL"),
         ),
     )
 
@@ -74,6 +74,10 @@ class BankImportDraft(Base):
     created_by_user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
+    )
+
+    document_deleted_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True,
     )
 
     source_sha256: Mapped[str] = mapped_column(

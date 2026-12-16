@@ -828,7 +828,10 @@ def list_documents(
         DelegablePermission.DOCUMENTS_VIEW_ALL,
     )
 
-    query = select(Document).where(Document.bar_id == context.bar.id)
+    query = select(Document).where(
+        Document.bar_id == context.bar.id,
+        Document.deleted_at.is_(None),
+    )
 
     if scope == "own":
         query = query.where(
@@ -1016,13 +1019,20 @@ def list_documents(
 @router.delete("/{document_id}")
 def delete_document(
     document_id: int,
+    request: Request,
     _auth_session: AuthSession = Depends(require_session_csrf),
     context: BarContext = Depends(get_active_bar_context),
     db: Session = Depends(get_db),
 ) -> dict:
+    context = revalidate_active_bar_context(
+        request, db, context.bar.id, lock=True
+    )
+
     document = db.scalar(
         select(Document).where(
-            Document.id == document_id, Document.bar_id == context.bar.id
+            Document.id == document_id,
+            Document.bar_id == context.bar.id,
+            Document.deleted_at.is_(None),
         )
     )
 
@@ -1087,20 +1097,37 @@ def delete_document(
 
     require_financial_permissions(context, required_permission)
 
-    linked_bank_draft = db.scalar(
-        select(BankImportDraft.id).where(
-            BankImportDraft.document_id == document.id
+    if document.section == "bank" and not is_cash_document:
+        scope = financial_read_scope(
+            context,
+            DelegablePermission.DOCUMENTS_VIEW_OWN,
+            DelegablePermission.DOCUMENTS_VIEW_ALL,
         )
+
+        if (
+            scope == "own"
+            and document.created_by_user_id != context.user.id
+        ):
+            raise HTTPException(
+                status_code=404, detail="document not found"
+            )
+
+    linked_bank_draft = db.scalar(
+        select(BankImportDraft).where(
+            BankImportDraft.document_id == document.id
+        ).with_for_update()
     )
 
     if linked_bank_draft is not None:
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Il documento è associato a una bozza bancaria "
-                "e non può essere eliminato definitivamente."
-            ),
-        )
+        if (
+            linked_bank_draft.bar_id != context.bar.id
+            or document.section != "bank"
+            or is_cash_document
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="inconsistent document links",
+            )
 
     if any(intake.status == "approved" for intake in intakes):
         raise HTTPException(
@@ -1117,7 +1144,16 @@ def delete_document(
     for cash_closure in cash_closures:
         db.delete(cash_closure)
 
-    db.delete(document)
+    if document.section == "bank" and not is_cash_document:
+        document.deleted_at = dt.datetime.now(dt.timezone.utc)
+        document.deleted_by_user_id = context.user.id
+
+        if linked_bank_draft is not None:
+            linked_bank_draft.document_deleted_at = document.deleted_at
+            linked_bank_draft.version += 1
+
+    else:
+        db.delete(document)
     db.commit()
 
     return {"ok": True, "deleted_document_id": document_id}

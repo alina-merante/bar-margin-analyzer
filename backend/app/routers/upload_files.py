@@ -181,6 +181,7 @@ def read_upload(
             ]
         if (
             not referenced
+            or any(document.deleted_at is not None for document in referenced)
             or any(document.bar_id != context.bar.id for document in referenced)
             or any(
                 (url != file_url if kind == "documents" else url not in preview_url.split(","))

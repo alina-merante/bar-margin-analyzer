@@ -154,6 +154,7 @@ def import_bank_csv(
                     Document.id == document_id,
                     Document.bar_id == context.bar.id,
                     Document.section == "bank",
+                    Document.deleted_at.is_(None),
                 )
             )
             if document is None:
@@ -258,6 +259,7 @@ def import_bank_transactions(
                 Document.id == document_id,
                 Document.bar_id == bar_id,
                 Document.section == "bank",
+                Document.deleted_at.is_(None),
             )
         )
         if document_exists is None:
