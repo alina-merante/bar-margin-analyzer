@@ -32,7 +32,7 @@ from app.config import (
 )
 from app.permissions import DelegablePermission
 from app.models.document import Document
-from app.models.bank_import_draft import BankImportDraft
+from app.models.bank_import_draft import BankImportDraft, BankImportDraftRow
 from app.models.cash_closure_intake import CashClosureIntake
 from app.models.daily_cash_closure import DailyCashClosure
 from app.models.transaction import Transaction
@@ -74,6 +74,7 @@ def document_to_dict(
     document: Document,
     transaction_date_range: tuple[dt.date, dt.date] | None = None,
     cash_date: dt.date | None = None,
+    bank_draft: BankImportDraft | None = None,
 ) -> dict:
     file_url, preview_url = document_urls(document)
     result = {
@@ -92,6 +93,12 @@ def document_to_dict(
     }
 
     if document.section == "bank":
+        result["bank_import_draft_id"] = (
+            bank_draft.id if bank_draft else None
+        )
+        result["bank_import_status"] = (
+            bank_draft.status if bank_draft else None
+        )
         result["effective_date"] = (
             transaction_date_range[0].isoformat() if transaction_date_range else None
         )
@@ -854,9 +861,46 @@ def list_documents(
         )
         effective_cash_date = func.coalesce(closure_date, pending_date)
         is_cash = Document.section.in_(("cash", "cash_closure"))
+        is_bank = Document.section == "bank"
+
+        bank_dates = (
+            select(BankImportDraftRow.id)
+            .join(
+                BankImportDraft,
+                BankImportDraft.id == BankImportDraftRow.draft_id,
+            )
+            .where(
+                BankImportDraft.document_id == Document.id,
+                BankImportDraft.bar_id == context.bar.id,
+                BankImportDraftRow.is_deleted.is_(False),
+                BankImportDraftRow.booking_date.is_not(None),
+            )
+            .correlate(Document)
+        )
+
+        has_bank_dates = bank_dates.exists()
+
+        has_bank_dates_in_month = bank_dates.where(
+            BankImportDraftRow.booking_date.between(start, end)
+        ).exists()
+
         query = query.where(
             or_(
-                and_(~is_cash, Document.month == month),
+                and_(
+                    ~is_cash,
+                    ~is_bank,
+                    Document.month == month,
+                ),
+                and_(
+                    is_bank,
+                    or_(
+                        has_bank_dates_in_month,
+                        and_(
+                            ~has_bank_dates,
+                            Document.month == month,
+                        ),
+                    ),
+                ),
                 and_(
                     is_cash,
                     or_(
@@ -876,6 +920,19 @@ def list_documents(
     ]
     transaction_date_ranges = {}
     cash_dates = {}
+    bank_drafts = {}
+
+    if bank_document_ids:
+        drafts = db.scalars(
+            select(BankImportDraft).where(
+                BankImportDraft.document_id.in_(bank_document_ids),
+                BankImportDraft.bar_id == context.bar.id,
+            )
+        ).all()
+
+        bank_drafts = {
+            draft.document_id: draft for draft in drafts
+        }
 
     if bank_document_ids:
         date_rows = db.execute(
@@ -894,6 +951,33 @@ def list_documents(
             document_id: (minimum_date, maximum_date)
             for document_id, minimum_date, maximum_date in date_rows
         }
+
+    # PDF bancari: intervallo completo dei movimenti della bozza,
+    # inclusi quelli esclusi dall'importazione perché duplicati.
+    if bank_drafts:
+        draft_date_rows = db.execute(
+            select(
+                BankImportDraft.document_id,
+                func.min(BankImportDraftRow.booking_date),
+                func.max(BankImportDraftRow.booking_date),
+            )
+            .join(
+                BankImportDraftRow,
+                BankImportDraftRow.draft_id == BankImportDraft.id,
+            )
+            .where(
+                BankImportDraft.document_id.in_(list(bank_drafts)),
+                BankImportDraft.bar_id == context.bar.id,
+                BankImportDraftRow.booking_date.is_not(None),
+                BankImportDraftRow.is_deleted.is_(False),
+            )
+            .group_by(BankImportDraft.document_id)
+        ).all()
+
+        transaction_date_ranges.update({
+            document_id: (minimum_date, maximum_date)
+            for document_id, minimum_date, maximum_date in draft_date_rows
+        })
 
     if cash_document_ids:
         cash_rows = db.execute(
@@ -923,6 +1007,7 @@ def list_documents(
             document,
             transaction_date_ranges.get(document.id),
             cash_dates.get(document.id),
+            bank_drafts.get(document.id),
         )
         for document in documents
     ]

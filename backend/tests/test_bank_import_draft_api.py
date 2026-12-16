@@ -2198,3 +2198,293 @@ def test_automatic_import_signed_column(env, signed_amount_pdf):
     assert Decimal(draft["rows"][0]["amount"]) == Decimal("-20.00")
     assert Decimal(draft["rows"][1]["amount"]) == Decimal("150.00")
     assert transaction_count(env) == 2
+
+
+@pytest.mark.parametrize(
+    "existing_indices,expected_imported",
+    [
+        ([], 2),
+        ([0], 1),
+        ([1], 1),
+        ([0, 1], 0),
+    ],
+)
+def test_bank_pdf_history_period_with_duplicates(
+    env, pdf_content, existing_indices, expected_imported
+):
+    client, _, headers, _, _ = env
+    draft = create_draft(env, pdf_content)
+    url = f"{BASE}/{draft['id']}"
+    document_id = draft["document"]["id"]
+
+    for index in existing_indices:
+        seed_existing_transaction(env, draft["rows"][index])
+
+    response = client.get(url)
+    assert response.status_code == 200, response.text
+
+    response = client.post(
+        f"{url}/confirm",
+        headers=headers,
+        json={
+            "version": draft["version"],
+            "review_acknowledged": True,
+            "duplicate_candidates_seen": response.json()["duplicate_candidates"],
+            "force_import_row_ids": [],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    result = response.json()["confirmation_result"]
+
+    assert result["imported_rows"] == expected_imported
+    assert result["skipped_rows"] == len(existing_indices)
+    assert transaction_count(env) == 2
+
+    response = client.get(
+        "/documents", params={"month": "2026-07"}
+    )
+    assert response.status_code == 200, response.text
+
+    document = next(
+        d for d in response.json() if d["id"] == document_id
+    )
+
+    assert document["effective_date"] == "2026-07-10"
+    assert document["effective_date_end"] == "2026-07-11"
+    assert document["bank_import_status"] == "confirmed"
+
+
+
+def test_bank_pdf_history_period_pending(env, pdf_content):
+    client, _, _, _, _ = env
+    draft = create_draft(env, pdf_content)
+
+    assert transaction_count(env) == 0
+
+    response = client.get(
+        "/documents", params={"month": "2026-07"}
+    )
+    assert response.status_code == 200, response.text
+
+    document = next(
+        d for d in response.json()
+        if d["id"] == draft["document"]["id"]
+    )
+
+    assert document["effective_date"] == "2026-07-10"
+    assert document["effective_date_end"] == "2026-07-11"
+    assert document["bank_import_status"] == "pending"
+
+
+
+@pytest.mark.parametrize("include_new", [False, True])
+def test_automatic_import_overlapping_pdf(
+    env, pdf_content, tmp_path, include_new
+):
+    response = upload_automatic(env, pdf_content)
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "confirmed"
+
+    rows = [
+        {
+            "date": "10/07/2026",
+            "desc": "Bonifico Fornitore",
+            "amount": "-100,00",
+        },
+        {
+            "date": "11/07/2026",
+            "desc": "Incasso POS",
+            "amount": "250,00",
+        },
+    ]
+
+    if include_new:
+        rows.append({
+            "date": "12/07/2026",
+            "desc": "Nuovo incasso POS",
+            "amount": "300,00",
+        })
+
+    page = build_page(
+        {
+            "date": Col(40),
+            "desc": Col(130),
+            "amount": Col(520, "right"),
+        },
+        [{
+            "date": "Data contabile",
+            "desc": "Descrizione",
+            "amount": "Importo",
+        }],
+        rows,
+    )
+
+    content = generate_pdfs(
+        {"updated.pdf": [page]},
+        tmp_path / "overlapping-pdf",
+    )["updated.pdf"]
+
+    assert content != pdf_content
+
+    response = upload_automatic(env, content, "updated.pdf")
+    assert response.status_code == 201, response.text
+
+    draft = response.json()
+    assert draft["status"] == "confirmed", draft
+
+    result = draft["confirmation_result"]
+    assert result["automatic_import"] is True
+    assert result["imported_rows"] == int(include_new)
+    assert result["skipped_rows"] == 2
+    assert transaction_count(env) == 2 + int(include_new)
+
+    client, _, _, _, _ = env
+    response = client.get(
+        "/documents", params={"month": "2026-07"}
+    )
+    assert response.status_code == 200, response.text
+
+    document = next(
+        d for d in response.json()
+        if d["id"] == draft["document"]["id"]
+    )
+
+    assert document["effective_date"] == "2026-07-10"
+    assert document["effective_date_end"] == (
+        "2026-07-12" if include_new else "2026-07-11"
+    )
+
+
+
+def test_bank_pdf_history_actual_month(env, signed_amount_pdf):
+    client, _, headers, _, _ = env
+
+    response = client.post(
+        BASE,
+        headers=headers,
+        files={
+            "file": (
+                "estratto_conto_luglio.pdf",
+                signed_amount_pdf(),
+                "application/pdf",
+            )
+        },
+        data={"month": "2026-12", "auto_import": "true"},
+    )
+
+    assert response.status_code == 201, response.text
+    draft = response.json()
+    assert draft["status"] == "pending"
+
+    document_id = draft["document"]["id"]
+
+    def visible(month):
+        response = client.get(
+            "/documents", params={"month": month}
+        )
+        assert response.status_code == 200, response.text
+        return any(
+            d["id"] == document_id for d in response.json()
+        )
+
+    def update_date(draft, index, date):
+        response = client.patch(
+            f"{BASE}/{draft['id']}/rows/{draft['rows'][index]['id']}",
+            headers=headers,
+            json={
+                "version": draft["version"],
+                "booking_date": date,
+            },
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    # Il mese di caricamento non prevale sulle date contabili.
+    assert visible("2026-07")
+    assert not visible("2026-12")
+    assert not visible("2026-08")
+
+    # Estratto conto plurimensile, senza mesi intermedi fittizi.
+    draft = update_date(draft, 1, "2026-09-11")
+
+    assert visible("2026-07")
+    assert visible("2026-09")
+    assert not visible("2026-08")
+    assert not visible("2026-12")
+
+    # Eliminare una data deve aggiornare il filtro.
+    draft = update_date(draft, 0, None)
+
+    assert not visible("2026-07")
+    assert visible("2026-09")
+
+    # Eliminare una riga deve escluderne la data.
+    response = client.post(
+        f"{BASE}/{draft['id']}/rows/{draft['rows'][1]['id']}/delete",
+        headers=headers,
+        json={"version": draft["version"]},
+    )
+
+    assert response.status_code == 200, response.text
+
+    # Senza date attive si torna al mese di caricamento.
+    assert not visible("2026-07")
+    assert not visible("2026-09")
+    assert visible("2026-12")
+    assert transaction_count(env) == 0
+
+
+
+@pytest.mark.parametrize("auto_import", [False, True])
+def test_bank_pdf_history_confirmed_actual_month(
+    env, pdf_content, auto_import
+):
+    client, _, headers, _, _ = env
+
+    response = client.post(
+        BASE,
+        headers=headers,
+        files={
+            "file": ("estratto.pdf", pdf_content, "application/pdf")
+        },
+        data={
+            "month": "2026-12",
+            "auto_import": str(auto_import).lower(),
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    draft = response.json()
+
+    if not auto_import:
+        response = client.post(
+            f"{BASE}/{draft['id']}/confirm",
+            headers=headers,
+            json={
+                "version": draft["version"],
+                "review_acknowledged": True,
+            },
+        )
+        assert response.status_code == 200, response.text
+        draft = response.json()
+
+    assert draft["status"] == "confirmed"
+    document_id = draft["document"]["id"]
+
+    for month, expected in [
+        ("2026-07", True),
+        ("2026-12", False),
+        ("2026-08", False),
+    ]:
+        response = client.get(
+            "/documents", params={"month": month}
+        )
+        assert response.status_code == 200, response.text
+
+        visible = any(
+            d["id"] == document_id for d in response.json()
+        )
+        assert visible == expected
+
+    assert transaction_count(env) == 2
