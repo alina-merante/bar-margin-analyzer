@@ -1600,7 +1600,6 @@ async function handleGenericDocumentUpload(file, section = "other") {
           console.error("Compressione fotografia non riuscita:", compressionError);
           setDocumentUploadError({
             variant: "error",
-            title: "Fotografia non comprimibile",
             message: "Impossibile comprimere la fotografia. Prova a scattarla nuovamente oppure seleziona un'immagine più piccola.",
           });
           return false;
@@ -1608,7 +1607,6 @@ async function handleGenericDocumentUpload(file, section = "other") {
       } else {
         setDocumentUploadError({
           variant: "error",
-          title: "File troppo grande",
           message: `Il PDF è troppo grande (${(file.size / 1024 / 1024).toFixed(
             1
           )} MB). Va compresso prima di caricarlo.`,

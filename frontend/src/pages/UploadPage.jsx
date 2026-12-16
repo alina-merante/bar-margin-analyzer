@@ -1184,7 +1184,6 @@ if (uploaded) setActiveHistoryTab("other");
           {cashUploadError ? (
             <AlertBanner
               variant="error"
-              title="File troppo grande"
               onClose={() => setCashUploadError("")}
             >
               {cashUploadError}
@@ -1312,7 +1311,6 @@ if (uploaded) setActiveHistoryTab("other");
             {otherUploadError ? (
               <AlertBanner
                 variant="error"
-                title="File troppo grande"
                 onClose={() => setOtherUploadError("")}
               >
                 {otherUploadError}

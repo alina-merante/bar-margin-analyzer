@@ -4995,7 +4995,7 @@ body {
 /* AlertBanner: persistent, dismissible upload feedback */
 .alert-banner {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   width: 100%;
   margin-top: 14px;
@@ -5060,7 +5060,7 @@ body {
   justify-content: center;
   width: 36px;
   height: 36px;
-  margin: -6px -4px 0 0;
+  margin: 0;
   border: 1px solid var(--alert-border);
   border-radius: 8px;
   background: #ffffff;
@@ -5826,6 +5826,7 @@ body {
     padding: 16px;
   }
 }
+
 
 /* Storico documenti: azioni uniformi e responsive */
 
