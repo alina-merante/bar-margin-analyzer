@@ -5826,3 +5826,154 @@ body {
     padding: 16px;
   }
 }
+
+/* Storico documenti: azioni uniformi e responsive */
+
+.upload-page .upload-history-table {
+  container-type: inline-size;
+}
+
+.upload-page .upload-history-table-head.other-docs-table,
+.upload-page .upload-history-table-row.other-docs-table {
+  grid-template-columns:
+    minmax(0, 1.8fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(0, 0.9fr)
+    148px;
+  gap: 12px;
+}
+
+.upload-page .upload-history-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.upload-page .upload-history-status.waiting {
+  color: #a66a18;
+}
+
+.upload-page .upload-history-action-cell {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.upload-page .upload-history-action-cell .invoice-icon-btn {
+  width: 44px !important;
+  height: 44px !important;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+.upload-page .upload-history-action-placeholder {
+  width: 44px;
+  height: 44px;
+}
+
+.upload-page .upload-history-action-cell .correct {
+  color: #a66a18;
+}
+
+
+
+/* Tablet: stessa struttura tabellare del desktop */
+@media (min-width: 768px) {
+  @container (max-width: 900px) {
+    .upload-page .upload-history-table-head.other-docs-table,
+    .upload-page .upload-history-table-row.other-docs-table {
+      grid-template-columns:
+        minmax(0, 1.6fr)
+        minmax(0, 0.9fr)
+        minmax(78px, 0.9fr)
+        minmax(72px, 0.8fr)
+        144px;
+      gap: 6px;
+      padding: 12px 10px;
+      font-size: 12px;
+    }
+
+    .upload-page .upload-history-category {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .upload-page .upload-history-action-cell {
+      gap: 6px;
+    }
+  }
+
+  .upload-page .upload-history-table {
+    overflow-x: auto;
+  }
+
+  .upload-page .upload-history-table-head.other-docs-table,
+  .upload-page .upload-history-table-row.other-docs-table {
+    min-width: 540px;
+  }
+}
+
+/* Smartphone: schede compatte */
+@media (max-width: 767px) {
+  .upload-page .upload-history-table-head.other-docs-table {
+    display: none;
+  }
+
+  .upload-page .upload-history-table-row.other-docs-table {
+    grid-template-columns: minmax(0, 1fr) 144px;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .upload-page .upload-history-table-row > div:nth-child(1) {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .upload-page .upload-history-table-row > div:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .upload-page .upload-history-table-row > div:nth-child(3) {
+    grid-column: 1;
+    grid-row: 3;
+    text-align: left;
+    font-size: 12px;
+  }
+
+  .upload-page .upload-history-table-row > div:nth-child(4) {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+    font-size: 12px;
+  }
+
+  .upload-page .upload-history-action-cell {
+    grid-column: 2;
+    grid-row: 3;
+    gap: 6px;
+    justify-content: end;
+  }
+
+  .upload-page .upload-history-category {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+
+  .upload-page .upload-history-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .upload-page .history-tab {
+    padding: 10px 2px;
+    min-width: 0;
+    font-size: 11px;
+  }
+}

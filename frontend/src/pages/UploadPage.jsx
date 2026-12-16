@@ -694,6 +694,7 @@ export default function UploadPage({
   isOwner = false,
   month,
   handleUpload,
+  handleBankPdfUpload,
   uploading,
   uploadMessage,
   uploadError,
@@ -736,8 +737,21 @@ export default function UploadPage({
   const canUploadCash = hasPermission("cash_closures.upload");
   const canUploadInvoices = hasPermission("invoices.upload");
   const canUploadDocuments = hasPermission("documents.upload");
+  const canReadBankDocuments =
+    hasPermission("documents.view_own") ||
+    hasPermission("documents.view_all");
+
+  const canCorrectBankEntry = (entry) =>
+    entry.kind === "document" &&
+    entry.raw?.section === "bank" &&
+    entry.raw?.bank_import_status === "pending" &&
+    Boolean(entry.raw?.bank_import_draft_id) &&
+    canReadBankDocuments &&
+    (hasPermission("documents.edit") ||
+      hasPermission("documents.review"));
 
   const canDeleteHistoryEntry = (entry) => {
+
     if (entry.kind === "invoice") {
       return hasPermission("invoices.delete") && Boolean(handleDeleteInvoice);
     }
@@ -849,7 +863,10 @@ export default function UploadPage({
                 effectiveDate || document.created_at,
                 effectiveDate ? HISTORY_DATE_KIND_CIVIL : HISTORY_DATE_KIND_TIMESTAMP
               ),
-        statusLabel: document.status,
+        statusLabel:
+          document.bank_import_status === "pending"
+            ? "Da correggere"
+            : document.status,
         raw: document,
       };
     });
@@ -1080,7 +1097,14 @@ if (uploaded) setActiveHistoryTab("other");
                 onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (file) {
-                    await handleUpload(file, "bank");
+                    if (/\.pdf$/i.test(file.name)) {
+                      const id = await handleBankPdfUpload(file);
+                      if (id != null) {
+                        navigate(`/bank-imports/review/${id}`);
+                      }
+                    } else {
+                      await handleUpload(file, "bank");
+                    }
                     setActiveHistoryTab("bank");
                   }
                   e.target.value = "";
@@ -1358,8 +1382,7 @@ if (uploaded) setActiveHistoryTab("other");
                 <div>Categoria</div>
                 <div>Data</div>
                 <div>Stato</div>
-                <div>Visualizza</div>
-                <div>Elimina</div>
+                <div>Azioni</div>
               </div>
 
               {visibleHistoryEntries.map((entry) => (
@@ -1377,7 +1400,9 @@ if (uploaded) setActiveHistoryTab("other");
                       {entry.subtitle || "-"}
                     </div>
                     <div>{entry.dateLabel}</div>
-                    <div className="upload-history-status">{entry.statusLabel}</div>
+                    <div className={`upload-history-status ${
+                      entry.raw?.bank_import_status === "pending" ? "waiting" : ""
+                    }`}>{entry.statusLabel}</div>
 
                     <div className="upload-history-action-cell">
                       <button
@@ -1388,9 +1413,21 @@ if (uploaded) setActiveHistoryTab("other");
                       >
                         👁️
                       </button>
-                    </div>
-
-                    <div className="upload-history-action-cell">
+                      {canCorrectBankEntry(entry) ? (
+                        <button
+                          type="button"
+                          className="invoice-icon-btn correct"
+                          aria-label="Correggi movimenti bancari"
+                          title="Correggi movimenti bancari"
+                          onClick={() => navigate(
+                            `/bank-imports/review/${entry.raw.bank_import_draft_id}`
+                          )}
+                        >
+                          ✏️
+                        </button>
+                      ) : (
+                        <span className="upload-history-action-placeholder" aria-hidden="true" />
+                      )}
                       {canDeleteHistoryEntry(entry) ? (
                         <button
                           type="button"
@@ -1400,7 +1437,9 @@ if (uploaded) setActiveHistoryTab("other");
                         >
                           🗑️
                         </button>
-                      ) : null}
+                      ) : (
+                        <span className="upload-history-action-placeholder" aria-hidden="true" />
+                      )}
                     </div>
                   </div>
               ))}

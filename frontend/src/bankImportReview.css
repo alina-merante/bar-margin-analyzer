@@ -1,0 +1,829 @@
+.bank-review-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.bank-review-page > a {
+  align-self: flex-start;
+  color: var(--text-mid);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.bank-review-heading,
+.bank-balance-summary,
+.bank-movements,
+.bank-movement-editor,
+.bank-confirmation,
+.bank-original-document {
+  min-width: 0;
+  padding: 22px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(45, 18, 0, .04);
+}
+
+
+
+
+
+.bank-review-heading p,
+.bank-draft-item,
+.bank-movement-description {
+  overflow-wrap: anywhere;
+}
+
+.bank-review-page h3 {
+  font-size: 19px;
+  margin-bottom: 16px;
+}
+
+.bank-review-page button,
+.bank-review-navigation button,
+.bank-draft-item a,
+.bank-document-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: white;
+  color: var(--text-mid);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.bank-review-page button:hover:not(:disabled),
+.bank-review-navigation button:hover {
+  background: var(--milk);
+}
+
+.bank-review-page button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.bank-review-page button.active,
+.bank-review-page button.active:hover:not(:disabled),
+.bank-review-page button.bank-confirm-button {
+  background: var(--roast);
+  color: white;
+  border-color: var(--roast);
+}
+
+.bank-review-page button.bank-confirm-button:hover:not(:disabled) {
+  background: var(--espresso);
+}
+
+.bank-review-page :is(input, textarea, button, a):focus-visible {
+  outline: 2px solid var(--crema);
+  outline-offset: 2px;
+}
+
+.bank-balance-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.bank-balance-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  min-height: 100px;
+  padding: 16px;
+  background: var(--milk-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.bank-balance-metric span {
+  color: var(--text-mid);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bank-balance-metric strong {
+  font-size: clamp(17px, 2vw, 24px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.bank-balance-checks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.bank-balance-check {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.bank-review-page [data-status="ok"],
+.bank-review-page [data-status="confirmed"],
+.bank-review-page [data-tone="credit"] {
+  color: var(--green);
+}
+
+.bank-review-page [data-status="mismatch"],
+.bank-review-page [data-tone="debit"] {
+  color: var(--red);
+}
+
+.bank-review-page [data-status="warning"],
+.bank-review-page [data-status="pending"],
+.bank-review-page [data-status="not_available"] {
+  color: #966018;
+}
+
+.bank-review-warning,
+.bank-review-success {
+  padding: 14px 18px;
+  border-radius: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.bank-review-warning {
+  background: var(--yellow-light);
+  color: #805016;
+}
+
+.bank-review-success {
+  background: var(--green-light);
+  color: var(--green);
+}
+
+.bank-review-warning + .bank-review-warning {
+  margin-top: 10px;
+}
+
+.bank-review-warning ul,
+ul.bank-review-warning,
+.bank-movement-flags ul {
+  padding-left: 32px;
+}
+
+.bank-section-heading,
+.bank-movement-toolbar,
+.bank-movement-pagination,
+.bank-confirmation-actions,
+.bank-editor-actions,
+.bank-document-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.bank-section-heading h3 {
+  margin: 0;
+}
+
+.bank-section-heading > span {
+  color: var(--text-mid);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bank-movement-filters {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.bank-movement-toolbar {
+  margin-bottom: 18px;
+}
+
+.bank-review-page input:not([type="checkbox"]),
+.bank-review-page textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: white;
+  color: var(--text-dark);
+  font: inherit;
+}
+
+.bank-review-page textarea {
+  resize: vertical;
+}
+
+.bank-movement-toolbar input {
+  flex: 1 1 200px;
+}
+
+.bank-movement-header,
+.bank-movement-item {
+  display: grid;
+  grid-template-columns:
+    minmax(95px, 1fr)
+    minmax(130px, 2.4fr)
+    minmax(100px, 1fr)
+    minmax(105px, 1fr)
+    minmax(100px, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 14px 10px;
+}
+
+.bank-movement-header {
+  background: var(--milk);
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bank-movement-item {
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.bank-movement-item > * {
+  min-width: 0;
+}
+
+.bank-movement-date,
+.bank-movement-status,
+.bank-movement-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bank-movement-date small {
+  color: var(--text-soft);
+}
+
+.bank-movement-amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.bank-movement-status {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bank-movement-actions button {
+  box-sizing: border-box;
+}
+
+.bank-movement-flags,
+.bank-duplicate-choice {
+  grid-column: 1 / -1;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--milk-soft);
+  overflow-wrap: anywhere;
+}
+
+.bank-movement-flags summary {
+  cursor: pointer;
+}
+
+.bank-duplicate-choice {
+  background: var(--yellow-light);
+}
+
+.bank-movement-pagination {
+  margin-top: 18px;
+}
+
+.bank-movement-pagination > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bank-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.bank-movement-editor fieldset {
+  min-width: 0;
+  border: 0;
+}
+
+.bank-editor-description {
+  grid-column: 1 / -1;
+}
+
+.bank-editor-grid label,
+.bank-confirmation label:not(:has(input[type="checkbox"])) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bank-review-page label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+}
+
+.bank-review-page input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  accent-color: var(--roast);
+}
+
+.bank-editor-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.bank-confirmation,
+.bank-discard-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.bank-confirmation-actions > button {
+  flex: 1 1 200px;
+}
+
+.bank-original-document iframe {
+  display: block;
+  width: 100%;
+  height: 65vh;
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.bank-draft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bank-draft-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.bank-draft-item > div {
+  min-width: 0;
+}
+
+.bank-draft-item p {
+  margin: 6px 0;
+}
+
+.bank-review-navigation {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+@container (max-width: 850px) {
+  .bank-movement-header {
+    display: none;
+  }
+
+  .bank-movement-table {
+    display: grid;
+    gap: 12px;
+  }
+
+  .bank-movement-item {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+  }
+
+  .bank-movement-date {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .bank-movement-amount {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .bank-movement-description,
+  .bank-movement-status,
+  .bank-movement-actions {
+    grid-column: 1 / -1;
+  }
+
+}
+
+@container (max-width: 600px) {
+  .bank-review-heading,
+  .bank-balance-summary,
+  .bank-movements,
+  .bank-movement-editor,
+  .bank-confirmation,
+  .bank-original-document {
+    padding: 14px;
+  }
+
+  .bank-balance-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .bank-balance-metric {
+    padding: 12px;
+    min-height: 90px;
+  }
+
+  .bank-balance-checks,
+  .bank-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bank-movement-filters {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bank-movement-filters button {
+    padding: 8px;
+    font-size: 13px;
+  }
+
+  .bank-movement-toolbar > *,
+  .bank-confirmation-actions > button {
+    flex: 1 1 100%;
+  }
+
+  .bank-movement-pagination {
+    justify-content: center;
+  }
+
+  .bank-draft-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .bank-editor-actions > button {
+    flex: 1;
+  }
+}
+
+/* Correzione bancaria: layout compatto */
+
+.bank-review-page {
+  gap: 14px;
+}
+
+
+
+
+
+
+
+
+
+
+
+.bank-review-warning + .bank-review-warning {
+  margin-top: 0;
+}
+
+details.bank-review-warning {
+  padding: 8px 14px;
+  background: transparent;
+  font-size: 12px;
+}
+
+.bank-movement-actions {
+  flex-direction: row;
+  justify-content: center;
+  gap: 8px;
+}
+
+.bank-review-page .bank-movement-actions button {
+  flex: 0 0 42px;
+  width: 42px !important;
+  height: 42px !important;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+  border-radius: 8px !important;
+}
+
+.bank-movement-flags {
+  padding: 5px 10px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-mid);
+}
+
+.bank-movement-filters {
+  grid-auto-flow: column;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.bank-movement-filters button {
+  min-width: 0;
+  padding: 8px 4px;
+}
+
+@container (max-width: 600px) {
+  .bank-movement-filters button {
+    font-size: 11px;
+  }
+}
+
+
+
+.bank-movement-header > span:nth-child(3) {
+  text-align: right;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+.bank-movement-table.read-only .bank-movement-actions {
+  display: none;
+}
+
+/* Correzione bancaria: allineamento e selezione movimento */
+
+.bank-extraction-notice:empty,
+.bank-movement-problem:empty {
+  display: none;
+}
+
+.bank-extraction-notice,
+.bank-movement-problem {
+  color: #966018;
+  font-size: 13px;
+}
+
+.bank-movement-problem {
+  grid-column: 1 / -1;
+}
+
+.bank-movement-header,
+.bank-movement-item {
+  gap: 16px;
+  padding: 12px;
+}
+
+.bank-movement-status {
+  align-items: center;
+  text-align: center;
+}
+
+@container (max-width: 850px) {
+  .bank-movement-status {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .bank-movement-actions {
+    justify-content: flex-end;
+  }
+}
+
+.bank-review-page .bank-type-picker {
+  width: 100%;
+  min-width: 0;
+  max-width: 160px;
+}
+
+.bank-review-page .bank-type-picker .invoice-category-dropdown-btn {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.bank-review-page .bank-type-menu {
+  top: calc(100% + 5px);
+  left: 0;
+  width: 100%;
+  min-width: 0;
+  padding: 4px;
+  border-radius: 10px;
+  box-sizing: border-box;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(26, 10, 0, .14);
+}
+
+.bank-review-page .bank-type-menu[hidden] {
+  display: none;
+}
+
+.bank-review-page .bank-type-menu button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-mid);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bank-review-page .bank-type-menu button:hover {
+  background: #f3ebdf;
+}
+
+/* Tabella bancaria: allineamento uniforme */
+@container (min-width: 851px) {
+  .bank-movement-table:not(.read-only) .bank-movement-header,
+  .bank-movement-table:not(.read-only) .bank-movement-item {
+    grid-template-columns:
+      120px minmax(0, 1fr) 120px 160px 100px;
+    column-gap: 20px;
+    padding: 12px 16px;
+  }
+
+  .bank-movement-table.read-only .bank-movement-header,
+  .bank-movement-table.read-only .bank-movement-item {
+    grid-template-columns:
+      120px minmax(0, 1fr) 120px 160px;
+    column-gap: 20px;
+    padding: 12px 16px;
+  }
+
+  .bank-movement-header > span:nth-child(4),
+  .bank-movement-header > span:nth-child(5) {
+    text-align: center;
+  }
+
+  .bank-movement-status {
+    align-items: center;
+    justify-content: center;
+  }
+
+  .bank-movement-actions {
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .bank-movement-description {
+    overflow-wrap: anywhere;
+  }
+}
+
+
+/* Intestazione estratto conto */
+
+.bank-review-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px;
+  padding: 24px;
+}
+
+.bank-heading-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bank-heading-info h2 {
+  margin: 0;
+  font-size: clamp(22px, 2.5vw, 28px);
+  color: var(--espresso);
+  line-height: 1.25;
+}
+
+.bank-heading-info p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-mid);
+  overflow-wrap: anywhere;
+}
+
+.bank-heading-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 170px;
+}
+
+.bank-heading-actions button {
+  width: 100%;
+}
+
+.bank-heading-actions span {
+  width: 100%;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #966018;
+}
+
+.bank-heading-actions span[data-status="confirmed"] {
+  color: #26734d;
+}
+
+@container (max-width: 600px) {
+  .bank-review-heading {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding: 16px;
+  }
+
+  .bank-heading-actions {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* Identità grafica della tabella movimenti */
+.bank-movement-header {
+  background: #f1e9df;
+  color: var(--espresso);
+  font-weight: 700;
+  min-height: 46px;
+  box-sizing: border-box;
+  border-radius: 8px 8px 0 0;
+}
+
+.bank-movement-item {
+  min-height: 76px;
+  box-sizing: border-box;
+}
+
+.bank-movement-item:nth-of-type(even) {
+  background: #fcfaf7;
+}
+
+.bank-movement-item:hover {
+  background: #f8f3ec;
+}
+
+.bank-movement-item[data-review="needed"] {
+  box-shadow: inset 3px 0 #c18a32;
+}
+
+.bank-movement-description {
+  font-weight: 500;
+  color: var(--espresso);
+}
+
+.bank-movement-amount {
+  font-size: 15px;
+  font-weight: 700;
+}

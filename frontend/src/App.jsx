@@ -1,11 +1,15 @@
+import { bankImportSuccessMessage } from "./numberWords.js";
 import { needsImageCompression } from "./documentUploadRules.js";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
+import "./bankImportReview.css";
 import "./documentViewer.css";
 import Sidebar from "./components/Sidebar";
 import { useTenantApi } from "./ApiContext";
 import UploadPage from "./pages/UploadPage";
+import BankImportReviewPage from "./pages/BankImportReviewPage.jsx";
+import { createBankImportApi } from "./bankImportApi.js";
 import CashClosureReviewPage from "./pages/CashClosureReviewPage.jsx";
 import CashClosureHistoryPage from "./pages/CashClosureHistoryPage.jsx";
 import InvoicesPage from "./pages/InvoicesPage";
@@ -1252,6 +1256,69 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
   );
 }
 
+  async function handleBankPdfUpload(file) {
+    if (!file || !canReadDocuments ||
+        !hasPermission("documents.upload")) return null;
+
+    try {
+      setUploading(true);
+      setUploadError(null);
+      setUploadMessage("");
+
+      const result = await createBankImportApi(fetch).upload(file, month);
+
+      if (result.status === "confirmed") {
+        const imported = result.confirmation_result?.imported_rows ?? 0;
+        const skipped = result.confirmation_result?.skipped_rows ?? 0;
+
+        if (result.confirmation_result?.previously_confirmed) {
+          setUploadMessage(
+            "Documento archiviato correttamente. Nessun nuovo movimento importato."
+          );
+        } else if (skipped > 0) {
+          setUploadError({
+            variant: "warning",
+            message: imported > 0
+              ? "Importazione completata: nuovi movimenti aggiunti, quelli già presenti non sono stati duplicati."
+              : "Tutti i movimenti sono già presenti. Nessun nuovo movimento aggiunto.",
+          });
+        } else {
+          setUploadMessage(
+            bankImportSuccessMessage(imported)
+          );
+        }
+
+        await refreshAfterBankImport().catch(() => {});
+        return null;
+      }
+
+      await loadDocuments().catch(() => {});
+      return result.id;
+    } catch (error) {
+      setUploadError({
+        variant: error.status === 409 ? "warning" : "error",
+        title: error.status === 409
+          ? undefined
+          : "Caricamento non riuscito",
+        message: error.status >= 500 || !error.status
+          ? "Verifica gli estratti conto già caricati prima di riprovare."
+          : error.message,
+      });
+      return null;
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function refreshAfterBankImport() {
+    await Promise.all([
+      loadDocuments(),
+      ...(canViewDashboard
+        ? [loadDashboardData(currentMonth.current)]
+        : []),
+    ]);
+  }
+
   async function handleUpload(file, type) {
     if (!file) return;
 
@@ -1783,6 +1850,7 @@ previousOverdueInvoicesAmount={overdueInvoicesAmount}
                 isOwner={isOwner}
                 month={month}
                 handleUpload={handleUpload}
+                handleBankPdfUpload={handleBankPdfUpload}
                 uploading={uploading}
                 uploadMessage={uploadMessage}
                 uploadError={uploadError}
@@ -1816,6 +1884,20 @@ previousOverdueInvoicesAmount={overdueInvoicesAmount}
                 documentUploadWarnings={documentUploadWarnings}
                 documentDeleteError={documentDeleteError}
               /> : <Navigate to={defaultPage} replace />
+            }
+          />
+          <Route
+            path="/bank-imports/review/:draftId"
+            element={
+              canReadDocuments
+                ? <BankImportReviewPage
+                    key={activeBar?.id}
+                    canEdit={hasPermission("documents.edit")}
+                    canReview={hasPermission("documents.review")}
+                    onConfirmed={refreshAfterBankImport}
+                    onDiscarded={refreshAfterBankImport}
+                  />
+                : <Navigate to={defaultPage} replace />
             }
           />
           <Route
