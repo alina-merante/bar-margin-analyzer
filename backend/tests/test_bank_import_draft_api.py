@@ -1875,3 +1875,326 @@ def test_upload_rollback_removes_original_file(
     draft = create_draft(env, pdf_content)
     assert draft["status"] == "pending"
     assert transaction_count(env) == 0
+
+
+def upload_automatic(env, content, filename="automatic.pdf"):
+    client, _, headers, _, _ = env
+
+    return client.post(
+        BASE,
+        headers=headers,
+        files={"file": (filename, content, "application/pdf")},
+        data={"month": "2026-07", "auto_import": "true"},
+    )
+
+
+
+def test_automatic_import_with_balances(env, bank_pdfs):
+    response = upload_automatic(env, bank_pdfs["a_dare_avere.pdf"])
+    assert response.status_code == 201, response.text
+
+    draft = response.json()
+    assert draft["status"] == "confirmed", draft
+    assert draft["confirmation_result"]["automatic_import"] is True
+    assert draft["confirmation_result"]["review_acknowledged"] is False
+    assert transaction_count(env) == 5
+
+
+
+def test_automatic_import_without_balances(env, pdf_content):
+    response = upload_automatic(env, pdf_content)
+    assert response.status_code == 201, response.text
+
+    draft = response.json()
+    assert draft["status"] == "confirmed", draft
+    assert draft["review_balance_check"]["status"] == "not_available"
+    assert transaction_count(env) == 2
+
+
+
+def test_automatic_import_rejects_identical_document(env, pdf_content):
+    response = upload_automatic(env, pdf_content)
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "confirmed"
+
+    response = upload_automatic(env, pdf_content, "renamed.pdf")
+    assert response.status_code == 409, response.text
+    assert transaction_count(env) == 2
+
+
+
+def test_automatic_import_keeps_anomalous_draft(
+    env, pdf_content, monkeypatch
+):
+    original_parse = bank_imports.parse_statement
+
+    def parse_with_anomaly(*args, **kwargs):
+        result = original_parse(*args, **kwargs)
+        result.completeness = "partial"
+        return result
+
+    monkeypatch.setattr(
+        bank_imports, "parse_statement", parse_with_anomaly
+    )
+
+    response = upload_automatic(env, pdf_content)
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "pending"
+    assert transaction_count(env) == 0
+
+
+
+@pytest.mark.parametrize(
+    "permissions,expected_status,expected_count",
+    [
+        ([], 403, 0),
+        (["documents.view_all"], 403, 0),
+        (["documents.upload"], 403, 0),
+        (
+            ["documents.view_all", "documents.upload"],
+            201, 2,
+        ),
+        (
+            ["documents.view_own", "documents.upload"],
+            201, 2,
+        ),
+    ],
+)
+def test_automatic_import_permissions(
+    env, pdf_content, permissions, expected_status, expected_count
+):
+    create_staff(env, permissions)
+    staff = staff_login(env)
+
+    response = upload_automatic(staff, pdf_content)
+    assert response.status_code == expected_status, response.text
+
+    if expected_status == 201:
+        assert response.json()["status"] == "confirmed"
+
+    assert transaction_count(env) == expected_count
+
+
+
+@pytest.fixture
+def signed_amount_pdf(tmp_path):
+    def generate(first_amount="20,00"):
+        page = build_page(
+            {
+                "date": Col(40),
+                "desc": Col(130),
+                "amount": Col(520, "right"),
+            },
+            [{
+                "date": "Data contabile",
+                "desc": "Descrizione",
+                "amount": "Importo",
+            }],
+            [
+                {
+                    "date": "2026-07-10",
+                    "desc": "Pagamento Torrefazione Torino",
+                    "amount": first_amount,
+                },
+                {
+                    "date": "2026-07-11",
+                    "desc": "Incasso POS",
+                    "amount": "150,00",
+                },
+            ],
+        )
+
+        return generate_pdfs(
+            {"signed.pdf": [page]},
+            tmp_path / "signed-pdf-fixtures",
+        )["signed.pdf"]
+
+    return generate
+
+
+
+def unresolved_sign(row):
+    return any(
+        flag.get("code") == "segno_non_verificabile"
+        and not flag.get("resolved")
+        for flag in row["flags"]
+    )
+
+
+
+@pytest.mark.parametrize("confirmed_amount", ["20.00", "-20.00"])
+def test_explicit_sign_confirmation(
+    env, signed_amount_pdf, confirmed_amount
+):
+    client, _, headers, _, _ = env
+
+    response = upload_automatic(env, signed_amount_pdf())
+    assert response.status_code == 201, response.text
+
+    draft = response.json()
+    assert draft["status"] == "pending"
+    assert transaction_count(env) == 0
+    assert all(unresolved_sign(row) for row in draft["rows"])
+
+    url = f"{BASE}/{draft['id']}"
+    original = draft["rows"][0]
+    row_url = f"{url}/rows/{original['id']}"
+
+    # Riproduce il salvataggio dalla matita.
+    response = client.patch(
+        row_url,
+        headers=headers,
+        json={
+            "version": draft["version"],
+            "booking_date": original["booking_date"],
+            "value_date": original["value_date"],
+            "description": "Descrizione corretta",
+            "amount": original["amount"],
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    draft = response.json()
+    assert unresolved_sign(draft["rows"][0])
+    assert draft["rows"][0]["description"] == "Descrizione corretta"
+
+    # Anche cambiare il valore non conferma il segno.
+    for amount in ["25.00", "20.00"]:
+        response = client.patch(
+            row_url,
+            headers=headers,
+            json={"version": draft["version"], "amount": amount},
+        )
+        assert response.status_code == 200, response.text
+        draft = response.json()
+        assert unresolved_sign(draft["rows"][0])
+
+    # L'importazione deve rimanere bloccata.
+    response = client.post(
+        f"{url}/confirm",
+        headers=headers,
+        json={
+            "version": draft["version"],
+            "review_acknowledged": True,
+        },
+    )
+    assert response.status_code == 422, response.text
+    assert transaction_count(env) == 0
+
+    # Conferma esplicita, anche senza variazione del valore.
+    response = client.patch(
+        row_url,
+        headers=headers,
+        json={
+            "version": draft["version"],
+            "amount": confirmed_amount,
+            "confirm_sign": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    draft = response.json()
+    assert not unresolved_sign(draft["rows"][0])
+    assert unresolved_sign(draft["rows"][1])
+    assert Decimal(draft["rows"][0]["amount"]) == Decimal(
+        confirmed_amount
+    )
+    assert draft["rows"][0]["original_values"] == original["original_values"]
+
+    # Conferma anche il secondo movimento.
+    response = client.patch(
+        f"{url}/rows/{draft['rows'][1]['id']}",
+        headers=headers,
+        json={
+            "version": draft["version"],
+            "amount": "150.00",
+            "confirm_sign": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    draft = response.json()
+    assert not any(unresolved_sign(row) for row in draft["rows"])
+
+    response = client.post(
+        f"{url}/confirm",
+        headers=headers,
+        json={
+            "version": draft["version"],
+            "review_acknowledged": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "confirmed"
+    assert transaction_count(env) == 2
+
+
+
+@pytest.mark.parametrize("payload", [
+    {"confirm_sign": True},
+    {"confirm_sign": True, "description": "Modifica"},
+    {"confirm_sign": True, "amount": None},
+    {"confirm_sign": "true", "amount": "20.00"},
+])
+def test_invalid_sign_confirmation(
+    env, signed_amount_pdf, payload
+):
+    client, _, headers, _, _ = env
+    draft = create_draft(env, signed_amount_pdf())
+    url = f"{BASE}/{draft['id']}"
+
+    response = client.patch(
+        f"{url}/rows/{draft['rows'][0]['id']}",
+        headers=headers,
+        json={"version": draft["version"], **payload},
+    )
+    assert response.status_code == 422, response.text
+
+    current = client.get(url).json()
+    assert current["version"] == draft["version"]
+    assert unresolved_sign(current["rows"][0])
+    assert transaction_count(env) == 0
+
+
+
+def test_null_amount_reopens_sign_review(env, signed_amount_pdf):
+    client, _, headers, _, _ = env
+    draft = create_draft(env, signed_amount_pdf())
+    url = f"{BASE}/{draft['id']}/rows/{draft['rows'][0]['id']}"
+
+    response = client.patch(
+        url,
+        headers=headers,
+        json={
+            "version": draft["version"],
+            "amount": "20.00",
+            "confirm_sign": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    draft = response.json()
+    assert not unresolved_sign(draft["rows"][0])
+
+    response = client.patch(
+        url,
+        headers=headers,
+        json={"version": draft["version"], "amount": None},
+    )
+    assert response.status_code == 200, response.text
+    assert unresolved_sign(response.json()["rows"][0])
+
+
+
+def test_automatic_import_signed_column(env, signed_amount_pdf):
+    response = upload_automatic(
+        env, signed_amount_pdf("-20,00")
+    )
+    assert response.status_code == 201, response.text
+
+    draft = response.json()
+    assert draft["status"] == "confirmed", draft
+    assert draft["confirmation_result"]["automatic_import"] is True
+    assert not any(unresolved_sign(row) for row in draft["rows"])
+    assert Decimal(draft["rows"][0]["amount"]) == Decimal("-20.00")
+    assert Decimal(draft["rows"][1]["amount"]) == Decimal("150.00")
+    assert transaction_count(env) == 2

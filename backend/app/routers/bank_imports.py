@@ -269,6 +269,7 @@ def create_draft(
     request: Request,
     file: UploadFile = File(...),
     month: str = Form(...),
+    auto_import: bool = Form(False),
     _auth_session: AuthSession = Depends(require_session_csrf),
     context: BarContext = Depends(get_active_bar_context),
     db: Session = Depends(get_db),
@@ -402,6 +403,9 @@ def create_draft(
 
         db.add(draft)
         db.flush()
+
+        if auto_import and not result.needs_review:
+            try_automatic_bank_import(db, draft, context)
 
         response = draft_to_dict(draft)
 
@@ -568,6 +572,10 @@ class DraftRowChange(DraftVersion):
     )
 
 
+class DraftRowUpdate(DraftRowChange):
+    confirm_sign: bool = Field(default=False, strict=True)
+
+
 def editable_draft(request, db, context, draft_id, version):
     context = revalidate_active_bar_context(
         request, db, context.bar.id, lock=True,
@@ -604,7 +612,7 @@ def get_draft_row(draft, row_id):
 def apply_row_change(row, payload):
     values = payload.model_dump(
         exclude_unset=True,
-        exclude={"version"},
+        exclude={"version", "confirm_sign"},
     )
 
     for field, value in values.items():
@@ -645,7 +653,7 @@ def save_draft_change(db, draft, row, context):
 def update_draft_row(
     draft_id: int,
     row_id: int,
-    payload: DraftRowChange,
+    payload: DraftRowUpdate,
     request: Request,
     _auth_session: AuthSession = Depends(require_session_csrf),
     context: BarContext = Depends(get_active_bar_context),
@@ -657,10 +665,29 @@ def update_draft_row(
 
     row = get_draft_row(draft, row_id)
 
-    if not payload.model_fields_set - {"version"}:
+    if not payload.model_fields_set - {"version", "confirm_sign"}:
         raise HTTPException(422, "Nessuna modifica indicata.")
 
+    if payload.confirm_sign and (
+        "amount" not in payload.model_fields_set
+        or payload.amount is None
+    ):
+        raise HTTPException(
+            422, "Indica un importo valido per confermare il segno."
+        )
+
     apply_row_change(row, payload)
+
+    if payload.confirm_sign or (
+        "amount" in payload.model_fields_set
+        and row.amount is None
+    ):
+        row.flags = [
+            {**flag, "resolved": payload.confirm_sign}
+            if flag.get("code") == "segno_non_verificabile"
+            else flag
+            for flag in (row.flags or [])
+        ]
 
     return save_draft_change(db, draft, row, context)
 
@@ -782,6 +809,121 @@ def check_pending_version(draft, version):
         )
 
 
+
+
+def try_automatic_bank_import(db, draft, context):
+    balance_check = review_balance_check(draft)
+
+    if not balance_check["calculation_complete"]:
+        return False
+
+    if any(
+        balance_check[key] == "mismatch"
+        for key in ("status", "totals_status", "running_balance_status")
+    ) or balance_check["unresolved_original_running_balance"]:
+        return False
+
+    rows = []
+
+    for row in draft.rows:
+        if row.is_deleted:
+            continue
+
+        description = (row.description or "").strip()
+
+        if (
+            row.booking_date is None
+            or not 1990 <= row.booking_date.year <= 2100
+            or not description
+            or len(description) > 4000
+            or row.amount is None
+            or not row.amount.is_finite()
+            or abs(row.amount) >= Decimal("10000000000")
+            or row.amount != row.amount.quantize(Decimal("0.01"))
+            or len(extract_counterparty(description)) > 255
+            or any(
+                flag.get("severity") == "review"
+                for flag in row.flags
+            )
+        ):
+            return False
+
+        rows.append((
+            row.booking_date,
+            description,
+            row.amount,
+        ))
+
+    if not rows:
+        return False
+
+    finalize_bank_import(
+        db, draft, context, rows, set(),
+        balance_check, [], "",
+        set(), duplicate_candidates(db, draft),
+        automatic=True,
+    )
+
+    return True
+
+
+def finalize_bank_import(
+    db, draft, context, rows, force_import_indices,
+    balance_check, anomalies, override_reason,
+    forced_ids, candidates, *, automatic=False,
+):
+    result = import_bank_transactions(
+        rows,
+        db,
+        draft.document_id,
+        context.bar.id,
+        force_import_indices=force_import_indices,
+    )
+
+    draft.status = "confirmed"
+    draft.confirmed_at = utc_now()
+    draft.confirmed_by_user_id = context.user.id
+    draft.confirmation_result = {
+        **result,
+        "review_acknowledged": not automatic,
+        "automatic_import": automatic,
+        "review_balance_check": balance_check,
+        "balance_override": (
+            {
+                "acknowledged": True,
+                "reason": override_reason,
+                "anomalies": anomalies,
+                "authorized_by_user_id": context.user.id,
+                "authorized_at": draft.confirmed_at.isoformat(),
+            }
+            if anomalies else None
+        ),
+        "force_import_row_ids": sorted(forced_ids),
+        "duplicate_candidates_seen": {
+            str(key): value
+            for key, value in candidates.items()
+        },
+    }
+    draft.version += 1
+    draft.updated_at = utc_now()
+
+    draft.document.status = "Elaborato"
+    draft.document.result = (
+        "Estratto conto importato automaticamente"
+        if automatic else "Estratto conto verificato"
+    )
+
+    months = {
+        date.strftime("%Y-%m")
+        for date, _, _ in rows
+    }
+
+    if len(months) == 1:
+        draft.document.month = months.pop()
+
+    db.flush()
+
+
 @router.post("/drafts/{draft_id}/confirm")
 def confirm_draft(
     draft_id: int,
@@ -857,6 +999,16 @@ def confirm_draft(
                 f"Verifica i dati del movimento {row.position}."
             )
 
+        if any(
+            flag.get("code") == "segno_non_verificabile"
+            and not flag.get("resolved")
+            for flag in (row.flags or [])
+        ):
+            raise HTTPException(
+                422,
+                f"Indica se il movimento {row.position} è un'entrata o un'uscita."
+            )
+
         if row.id in forced_ids:
             force_import_indices.add(len(rows))
 
@@ -911,52 +1063,11 @@ def confirm_draft(
         )
 
     try:
-        result = import_bank_transactions(
-            rows,
-            db,
-            draft.document_id,
-            context.bar.id,
-            force_import_indices=force_import_indices,
+        finalize_bank_import(
+            db, draft, context, rows, force_import_indices,
+            balance_check, anomalies, override_reason,
+            forced_ids, candidates,
         )
-
-        draft.status = "confirmed"
-        draft.confirmed_at = utc_now()
-        draft.confirmed_by_user_id = context.user.id
-        draft.confirmation_result = {
-            **result,
-            "review_acknowledged": True,
-            "review_balance_check": balance_check,
-            "balance_override": (
-                {
-                    "acknowledged": True,
-                    "reason": override_reason,
-                    "anomalies": anomalies,
-                    "authorized_by_user_id": context.user.id,
-                    "authorized_at": draft.confirmed_at.isoformat(),
-                }
-                if anomalies else None
-            ),
-            "force_import_row_ids": sorted(forced_ids),
-            "duplicate_candidates_seen": {
-                str(key): value
-                for key, value in candidates.items()
-            },
-        }
-        draft.version += 1
-        draft.updated_at = utc_now()
-
-        draft.document.status = "Elaborato"
-        draft.document.result = "Estratto conto verificato"
-
-        months = {
-            date.strftime("%Y-%m")
-            for date, _, _ in rows
-        }
-
-        if len(months) == 1:
-            draft.document.month = months.pop()
-
-        db.flush()
         response = draft_to_dict(draft)
         db.commit()
 

@@ -115,6 +115,7 @@ class ParsedTransaction:
     bbox: tuple[float, float, float, float]
     flags: list[FieldIssue] = field(default_factory=list)
     unsigned_amount: bool = False
+    signed_column_negative: bool = False
 
     @property
     def needs_review(self) -> bool:
@@ -638,6 +639,7 @@ class _Draft:
     texts: list[str]
     last_row_y: float
     unsigned_amount: bool = False
+    signed_column_negative: bool = False
 
 
 # --------------------------------------------------------------------------- #
@@ -1144,6 +1146,13 @@ class _Parser:
         else:
             amount = token.signed
         draft.amount = amount
+        draft.signed_column_negative = (
+            column.kind == "amount"
+            and token.explicit_sign == "-"
+            and amount < 0
+            and not uncertain
+            and not token.ambiguous
+        )
         draft.unsigned_amount = (
             column.kind == "amount"
             and token.explicit_sign is None
@@ -1383,6 +1392,7 @@ class _Parser:
                     bbox=tuple(draft.bbox),
                     flags=flags,
                     unsigned_amount=draft.unsigned_amount,
+                    signed_column_negative=draft.signed_column_negative,
                 )
             )
         return transactions
@@ -1499,9 +1509,30 @@ class _Parser:
         ):
             return
 
+        signed_pages = {
+            transaction.page
+            for transaction in transactions
+            if transaction.signed_column_negative
+            and not transaction.needs_review
+        }
+
+        convention_recognized = (
+            check.status != BALANCE_MISMATCH
+            and check.running_balance_status != BALANCE_MISMATCH
+            and check.totals_status != BALANCE_MISMATCH
+            and not self.invalid_rows
+            and not self.ocr_pages
+            and not self.uninterpreted_pages
+            and not any(w.severity != INFO for w in self.warnings)
+        )
+
         unsigned = [
             transaction for transaction in transactions
             if transaction.unsigned_amount
+            and not (
+                convention_recognized
+                and transaction.page in signed_pages
+            )
         ]
 
         if not unsigned:
