@@ -14,13 +14,11 @@ import CashClosureReviewPage from "./pages/CashClosureReviewPage.jsx";
 import CashClosureHistoryPage from "./pages/CashClosureHistoryPage.jsx";
 import InvoicesPage from "./pages/InvoicesPage";
 import DashboardPage from "./pages/DashboardPage";
-import imageCompression from "browser-image-compression";
 import {
   UploadApiError,
   toUploadError,
   uploadErrorFromResponse,
 } from "./apiErrors";
-import { PDFDocument } from "pdf-lib";
 import {
   createLatestDocumentLoader,
   reprocessCashClosure,
@@ -1239,23 +1237,6 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
     };
   }, [month]);
 
-  async function compressPdf(file) {
-  const bytes = await file.arrayBuffer();
-
-  const pdf = await PDFDocument.load(bytes);
-
-  const compressedBytes = await pdf.save({
-    useObjectStreams: true,
-    addDefaultPage: false,
-  });
-
-  return new File(
-    [compressedBytes],
-    file.name,
-    { type: "application/pdf" }
-  );
-}
-
   async function handleBankPdfUpload(file) {
     if (!file || !canReadDocuments ||
         !hasPermission("documents.upload")) return null;
@@ -1591,6 +1572,7 @@ async function handleGenericDocumentUpload(file, section = "other") {
     if (file.size > maxSizeBytes) {
       if (needsImageCompression(file)) {
         try {
+          const { default: imageCompression } = await import("browser-image-compression");
           fileToUpload = await imageCompression(file, {
             maxSizeMB: 5,
             maxWidthOrHeight: 2000,
