@@ -1,0 +1,408 @@
+.dashboard-shell .cash-history-document-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(760px, calc(100vw - 24px));
+    max-height: 90dvh;
+    overflow: auto;
+    background: #fffcf7;
+    border: 1px solid #e5d4bf;
+    border-radius: 14px;
+    padding: 16px;
+    color: #49301e;
+}
+
+.dashboard-shell .cash-history-document-dialog::backdrop {
+    background: rgba(30, 20, 10, .55);
+}
+
+.dashboard-shell .cash-history-document-dialog > header {
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.dashboard-shell .cash-history-document-dialog h3 {
+    font-size: 16px;
+    margin: 0;
+}
+
+.dashboard-shell .cash-history-document-dialog header button {
+    width: 44px;
+    height: 44px;
+    font-size: 24px;
+    flex-shrink: 0;
+}
+
+.dashboard-shell .cash-history-document-dialog img {
+    display: block;
+}
+
+.dashboard-shell .cash-history-document-dialog iframe {
+    width: 100%;
+    height: 70dvh;
+    border: 0;
+}
+
+.dashboard-shell .cash-history-document-viewer
+button.cash-review-document-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+
+/* === STORICO: STABILITA ANTEPRIMA === */
+
+.dashboard-shell .cash-history-document-dialog {
+    max-height: 85dvh;
+    animation: none !important;
+    transition: none !important;
+    overflow: auto;
+}
+
+.dashboard-shell .cash-history-document-dialog::backdrop {
+    animation: none !important;
+    transition: none !important;
+}
+
+.dashboard-shell .cash-history-document-dialog img {
+    width: 100%;
+    height: auto;
+    max-height: 70dvh;
+    object-fit: contain;
+}
+
+.dashboard-shell .cash-history-document-viewer button {
+    transition: none !important;
+    animation: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+/* === STORICO: ANTEPRIMA COMPATTA E ZOOM === */
+
+.dashboard-shell .cash-history-document-dialog {
+    min-width: min(320px, calc(100vw - 24px));
+    height: auto;
+    padding: 14px;
+    overflow: auto;
+}
+
+.dashboard-shell .cash-history-document-dialog
+button.cash-document-image {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+    border-radius: 0;
+}
+
+.dashboard-shell .cash-history-document-dialog
+.cash-document-image img {
+    width: auto;
+    max-width: min(680px, calc(100vw - 56px));
+    max-height: 72dvh;
+}
+
+.dashboard-shell .cash-history-document-dialog.is-zoomed
+button.cash-document-image {
+    cursor: zoom-out;
+}
+
+.dashboard-shell .cash-history-document-dialog.is-zoomed
+.cash-document-image img {
+    width: auto;
+    max-width: min(1000px, calc(100vw - 56px));
+    max-height: none;
+}
+
+.dashboard-shell .cash-history-document-dialog
+header button {
+    background: transparent;
+    border: 1px solid #e5d4bf;
+    box-shadow: none !important;
+    border-radius: 8px;
+}
+
+@media (max-width: 600px) {
+    .dashboard-shell .cash-history-document-dialog {
+        min-width: 0;
+        width: fit-content;
+        max-width: calc(100vw - 24px);
+        padding: 12px;
+    }
+
+    .dashboard-shell .cash-history-document-dialog
+    .cash-document-image img {
+        max-width: calc(100vw - 52px);
+        max-height: 72dvh;
+    }
+
+    .dashboard-shell .cash-history-document-dialog.is-zoomed
+    .cash-document-image img {
+        max-height: none;
+        max-width: none;
+        width: 650px;
+    }
+}
+
+
+/* === DOCUMENTI: VISUALIZZATORE CONDIVISO === */
+
+.dashboard-shell .cash-history-document-dialog {
+    padding: 0;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.dashboard-shell .cash-history-document-dialog > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    margin: 0;
+    background: #fffcf7;
+}
+
+.dashboard-shell .cash-history-document-dialog > header h3 {
+    flex: 1;
+    margin: 0;
+    font-size: 15px;
+}
+
+.dashboard-shell .cash-document-zoom-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dashboard-shell .cash-document-zoom-controls button,
+.dashboard-shell .cash-document-close {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    padding: 0;
+    margin: 0;
+    border: 1px solid #e5d4bf;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 20px;
+    box-shadow: none !important;
+}
+
+.dashboard-shell .cash-document-zoom-controls button:disabled {
+    opacity: .35;
+}
+
+.dashboard-shell .cash-document-scroll {
+    max-height: calc(88dvh - 65px);
+    overflow: auto;
+    padding: 0 12px 12px;
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+}
+
+.dashboard-shell .cash-document-scroll
+button.cash-document-image {
+    margin: 0 auto;
+    padding: 0;
+}
+
+.dashboard-shell .cash-document-scroll img {
+    display: block;
+    margin: 0;
+}
+
+.dashboard-shell .cash-document-scroll iframe {
+    width: min(720px, calc(100vw - 56px));
+    height: 70dvh;
+    border: 0;
+}
+
+@media (max-width: 600px) {
+    .dashboard-shell .cash-history-document-dialog {
+        padding: 0;
+    }
+
+    .dashboard-shell .cash-history-document-dialog > header {
+        gap: 6px;
+    }
+
+    .dashboard-shell .cash-history-document-dialog > header h3 {
+        font-size: 13px;
+    }
+
+    .dashboard-shell .cash-document-zoom-controls button,
+    .dashboard-shell .cash-document-close {
+        width: 40px;
+        height: 40px;
+        min-width: 40px;
+    }
+}
+
+
+/* === DOCUMENTI: ICONE ZOOM === */
+
+.dashboard-shell .cash-document-zoom-controls button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #795025 !important;
+    background: #f7efe4;
+}
+
+.dashboard-shell .cash-document-zoom-controls button:disabled {
+    opacity: .4;
+    cursor: default;
+}
+
+.dashboard-shell .cash-document-close {
+    color: #984343 !important;
+    background: #fff;
+}
+
+
+.dashboard-shell .cash-history-document-dialog {
+    inset: 0;
+    margin: auto;
+    width: fit-content;
+    height: fit-content !important;
+    min-height: 0 !important;
+    max-height: 88dvh;
+    max-width: calc(100vw - 24px);
+    overflow: hidden;
+}
+
+.dashboard-shell .cash-history-document-dialog
+.cash-document-scroll {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: calc(88dvh - 65px);
+    padding: 0 12px 12px;
+    overflow: auto;
+}
+
+.dashboard-shell .cash-history-document-dialog
+button.cash-document-image {
+    height: auto !important;
+    min-height: 0 !important;
+}
+
+.dashboard-shell .cash-history-document-dialog
+.cash-document-image img {
+    display: block;
+    height: auto;
+    object-fit: contain;
+}
+
+.dashboard-shell .cash-history-document-dialog:has(iframe) {
+    width: min(760px, calc(100vw - 24px));
+}
+
+@media (max-width: 600px) {
+    .dashboard-shell .cash-history-document-dialog {
+        min-width: 0;
+    }
+}
+
+
+.dashboard-shell .cash-history-document-dialog > header {
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* === DOCUMENTI: ALLINEAMENTO CONTROLLI UNIFORME === */
+
+.dashboard-shell .cash-history-document-dialog > header {
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: flex-end !important;
+    align-items: center !important;
+    gap: 8px !important;
+}
+
+.dashboard-shell .cash-document-zoom-controls {
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: flex-end !important;
+    align-items: center !important;
+    flex: 0 0 auto !important;
+    gap: 8px !important;
+    margin: 0 !important;
+    width: auto !important;
+}
+
+.dashboard-shell .cash-history-document-dialog
+> header button {
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+}
+
+.dashboard-shell .cash-history-document-dialog.is-pdf {
+    width: min(760px, calc(100vw - 24px));
+    height: 88dvh !important;
+}
+
+.dashboard-shell .cash-history-document-dialog.is-pdf[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+.dashboard-shell .cash-history-document-dialog.is-pdf > header {
+    flex: 0 0 auto;
+}
+
+.dashboard-shell .cash-history-document-dialog.is-pdf .cash-document-scroll {
+    flex: 1 1 0;
+    min-height: 0 !important;
+    max-height: none;
+}
+
+.dashboard-shell .cash-history-document-dialog.is-pdf
+.cash-document-scroll > p[role="status"] {
+    text-align: center;
+    padding: 24px 12px;
+}
+
+.dashboard-shell .pdf-document-preview {
+    min-width: 0;
+    background: #fff;
+}
+
+.dashboard-shell .pdf-document-preview canvas {
+    display: block;
+    max-width: none;
+    margin: 0 auto;
+    background: #fff;
+}
+
+.dashboard-shell .pdf-document-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 8px;
+    position: sticky;
+    left: 0;
+    top: 0;
+    background: #fffcf7;
+}
+
+.dashboard-shell .pdf-document-pagination button {
+    width: 40px;
+    height: 40px;
+    border: 1px solid #e5d4bf;
+    border-radius: 8px;
+    background: #fff;
+    color: #795025;
+    font-size: 22px;
+}
+
+.dashboard-shell .pdf-document-pagination button:disabled {
+    opacity: .4;
+}

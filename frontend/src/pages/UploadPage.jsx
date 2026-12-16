@@ -1,3 +1,4 @@
+import CashDocumentViewer from "../components/CashDocumentViewer";
 import { isOversizedNonImage } from "../documentUploadRules.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -759,7 +760,12 @@ export default function UploadPage({
   const [deletingDocument, setDeletingDocument] = useState(false);
   const [, setLocalDocumentMessage] = useState("");
 
+  const useBankPdfViewer =
+    selectedOtherDocument?.section === "bank" &&
+    /\.pdf$/i.test(selectedOtherDocument?.file_url || "");
+
   useEffect(() => {
+    if (useBankPdfViewer) return undefined;
     if (!selectedOtherDocument && !selectedInvoiceWithoutDocument) return undefined;
 
     function handlePreviewPointerDown(event) {
@@ -786,7 +792,7 @@ export default function UploadPage({
       document.removeEventListener("pointerdown", handlePreviewPointerDown);
       document.removeEventListener("keydown", handlePreviewKeyDown);
     };
-  }, [selectedOtherDocument, selectedInvoiceWithoutDocument]);
+  }, [selectedOtherDocument, selectedInvoiceWithoutDocument, useBankPdfViewer]);
 
   useEffect(() => {
     setSelectedOtherDocument(null);
@@ -1419,6 +1425,14 @@ if (uploaded) setActiveHistoryTab("other");
       </section>
 
       {selectedOtherDocument ? (
+        useBankPdfViewer ? (
+          <CashDocumentViewer
+            key={selectedOtherDocument.id}
+            fileUrl={selectedOtherDocument.file_url}
+            autoOpen
+            onDismiss={() => setSelectedOtherDocument(null)}
+          />
+        ) : (
         <div className="invoice-preview-backdrop">
           <div className="invoice-preview-modal only-document" ref={documentPreviewRef}>
             <button
@@ -1436,6 +1450,7 @@ if (uploaded) setActiveHistoryTab("other");
             </div>
           </div>
         </div>
+        )
       ) : null}
 
       {selectedInvoiceWithoutDocument ? (

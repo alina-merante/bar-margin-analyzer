@@ -32,7 +32,7 @@ test("invoice preview closes outside or on Escape without consuming other action
 test("upload previews close outside, on Escape, and when the history tab changes", () => {
   const start = uploadSource.indexOf("function handlePreviewPointerDown(event)");
   const end = uploadSource.indexOf(
-    "}, [selectedOtherDocument, selectedInvoiceWithoutDocument]);",
+    "}, [selectedOtherDocument, selectedInvoiceWithoutDocument, useBankPdfViewer]);",
     start
   );
   const dismissalEffect = uploadSource.slice(start, end);
