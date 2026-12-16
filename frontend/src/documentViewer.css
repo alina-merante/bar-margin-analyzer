@@ -1,24 +1,7 @@
-.dashboard-shell .cash-history-document-dialog {
-    position: fixed;
-    inset: 0;
-    margin: auto;
-    width: min(760px, calc(100vw - 24px));
-    max-height: 90dvh;
-    overflow: auto;
-    background: #fffcf7;
-    border: 1px solid #e5d4bf;
-    border-radius: 14px;
-    padding: 16px;
-    color: #49301e;
-}
-
 .dashboard-shell .cash-history-document-dialog::backdrop {
     background: rgba(30, 20, 10, .55);
-}
-
-.dashboard-shell .cash-history-document-dialog > header {
-    gap: 12px;
-    margin-bottom: 12px;
+    animation: none !important;
+    transition: none !important;
 }
 
 .dashboard-shell .cash-history-document-dialog h3 {
@@ -53,18 +36,6 @@ button.cash-review-document-link {
 
 /* === STORICO: STABILITA ANTEPRIMA === */
 
-.dashboard-shell .cash-history-document-dialog {
-    max-height: 85dvh;
-    animation: none !important;
-    transition: none !important;
-    overflow: auto;
-}
-
-.dashboard-shell .cash-history-document-dialog::backdrop {
-    animation: none !important;
-    transition: none !important;
-}
-
 .dashboard-shell .cash-history-document-dialog img {
     width: 100%;
     height: auto;
@@ -80,13 +51,6 @@ button.cash-review-document-link {
 }
 
 /* === STORICO: ANTEPRIMA COMPATTA E ZOOM === */
-
-.dashboard-shell .cash-history-document-dialog {
-    min-width: min(320px, calc(100vw - 24px));
-    height: auto;
-    padding: 14px;
-    overflow: auto;
-}
 
 .dashboard-shell .cash-history-document-dialog
 button.cash-document-image {
@@ -128,46 +92,7 @@ header button {
     border-radius: 8px;
 }
 
-@media (max-width: 600px) {
-    .dashboard-shell .cash-history-document-dialog {
-        min-width: 0;
-        width: fit-content;
-        max-width: calc(100vw - 24px);
-        padding: 12px;
-    }
-
-    .dashboard-shell .cash-history-document-dialog
-    .cash-document-image img {
-        max-width: calc(100vw - 52px);
-        max-height: 72dvh;
-    }
-
-    .dashboard-shell .cash-history-document-dialog.is-zoomed
-    .cash-document-image img {
-        max-height: none;
-        max-width: none;
-        width: 650px;
-    }
-}
-
-
 /* === DOCUMENTI: VISUALIZZATORE CONDIVISO === */
-
-.dashboard-shell .cash-history-document-dialog {
-    padding: 0;
-    overflow: hidden;
-    box-sizing: border-box;
-}
-
-.dashboard-shell .cash-history-document-dialog > header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 12px;
-    margin: 0;
-    background: #fffcf7;
-}
 
 .dashboard-shell .cash-history-document-dialog > header h3 {
     flex: 1;
@@ -224,28 +149,6 @@ button.cash-document-image {
     border: 0;
 }
 
-@media (max-width: 600px) {
-    .dashboard-shell .cash-history-document-dialog {
-        padding: 0;
-    }
-
-    .dashboard-shell .cash-history-document-dialog > header {
-        gap: 6px;
-    }
-
-    .dashboard-shell .cash-history-document-dialog > header h3 {
-        font-size: 13px;
-    }
-
-    .dashboard-shell .cash-document-zoom-controls button,
-    .dashboard-shell .cash-document-close {
-        width: 40px;
-        height: 40px;
-        min-width: 40px;
-    }
-}
-
-
 /* === DOCUMENTI: ICONE ZOOM === */
 
 .dashboard-shell .cash-document-zoom-controls button {
@@ -268,14 +171,24 @@ button.cash-document-image {
 
 
 .dashboard-shell .cash-history-document-dialog {
+    position: fixed;
     inset: 0;
     margin: auto;
     width: fit-content;
+    min-width: min(320px, calc(100vw - 24px));
     height: fit-content !important;
     min-height: 0 !important;
     max-height: 88dvh;
     max-width: calc(100vw - 24px);
     overflow: hidden;
+    background: #fffcf7;
+    border: 1px solid #e5d4bf;
+    border-radius: 14px;
+    padding: 0;
+    box-sizing: border-box;
+    color: #49301e;
+    animation: none !important;
+    transition: none !important;
 }
 
 .dashboard-shell .cash-history-document-dialog
@@ -304,18 +217,6 @@ button.cash-document-image {
     width: min(760px, calc(100vw - 24px));
 }
 
-@media (max-width: 600px) {
-    .dashboard-shell .cash-history-document-dialog {
-        min-width: 0;
-    }
-}
-
-
-.dashboard-shell .cash-history-document-dialog > header {
-    justify-content: flex-end;
-    gap: 8px;
-}
-
 /* === DOCUMENTI: ALLINEAMENTO CONTROLLI UNIFORME === */
 
 .dashboard-shell .cash-history-document-dialog > header {
@@ -324,6 +225,9 @@ button.cash-document-image {
     justify-content: flex-end !important;
     align-items: center !important;
     gap: 8px !important;
+    padding: 12px;
+    margin: 0;
+    background: #fffcf7;
 }
 
 .dashboard-shell .cash-document-zoom-controls {
@@ -405,4 +309,41 @@ button.cash-document-image {
 
 .dashboard-shell .pdf-document-pagination button:disabled {
     opacity: .4;
+}
+
+@media (max-width: 600px) {
+    .dashboard-shell .cash-history-document-dialog {
+        min-width: 0;
+        width: fit-content;
+        max-width: calc(100vw - 24px);
+        padding: 0;
+    }
+
+    .dashboard-shell .cash-history-document-dialog
+    .cash-document-image img {
+        max-width: calc(100vw - 52px);
+        max-height: 72dvh;
+    }
+
+    .dashboard-shell .cash-history-document-dialog.is-zoomed
+    .cash-document-image img {
+        max-height: none;
+        max-width: none;
+        width: 650px;
+    }
+
+    .dashboard-shell .cash-history-document-dialog > header {
+        gap: 6px;
+    }
+
+    .dashboard-shell .cash-history-document-dialog > header h3 {
+        font-size: 13px;
+    }
+
+    .dashboard-shell .cash-document-zoom-controls button,
+    .dashboard-shell .cash-document-close {
+        width: 40px;
+        height: 40px;
+        min-width: 40px;
+    }
 }
