@@ -1952,3 +1952,22 @@ previousOverdueInvoicesAmount={overdueInvoicesAmount}
     </BrowserRouter>
   );
 }
+
+// Gestione globale della modalità di interazione
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", () => {
+    document.documentElement.dataset.inputModality = "pointer";
+  }, true);
+
+  document.addEventListener("keydown", (event) => {
+    if (
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      ["Tab", "Enter", " ", "ArrowUp", "ArrowDown",
+       "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
+    ) {
+      document.documentElement.dataset.inputModality = "keyboard";
+    }
+  }, true);
+}

@@ -5978,3 +5978,45 @@ body {
     font-size: 11px;
   }
 }
+
+/* Focus globale: indicatore uniforme solo per input da tastiera. */
+html:not([data-input-modality="pointer"]) #root :is(
+  button,
+  input:is([type="button"], [type="submit"], [type="reset"]),
+  a[href],
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [tabindex]:not([tabindex="-1"]):not(input):not(select):not(textarea)
+):focus-visible {
+  outline: 2px solid #986021 !important;
+  outline-offset: 2px !important;
+}
+
+#root :is(
+  button,
+  input:is([type="button"], [type="submit"], [type="reset"]),
+  a[href],
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [tabindex]:not([tabindex="-1"]):not(input):not(select):not(textarea)
+):focus:not(:focus-visible) {
+  outline: none !important;
+}
+
+html[data-input-modality="pointer"] #root :is(
+  button,
+  input:is([type="button"], [type="submit"], [type="reset"]),
+  a[href],
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [tabindex]:not([tabindex="-1"]):not(input):not(select):not(textarea)
+):focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
