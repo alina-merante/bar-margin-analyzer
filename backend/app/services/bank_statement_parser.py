@@ -1407,7 +1407,11 @@ class _Parser:
         if identical:
             self.warn(
                 "movimenti_identici",
-                f"Ci sono {len(identical)} gruppi di movimenti identici: sono stati mantenuti tutti.",
+                (
+                    "È stato rilevato un gruppo di movimenti identici: sono stati mantenuti tutti."
+                    if len(identical) == 1
+                    else f"Ci sono {numero_in_lettere(len(identical))} gruppi di movimenti identici: sono stati mantenuti tutti."
+                ),
                 severity=INFO,
             )
 

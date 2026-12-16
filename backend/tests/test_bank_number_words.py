@@ -7,6 +7,13 @@ from app.services.bank_statement_common import numero_in_lettere
     ("number", "expected"),
     [
         (0, "zero"),
+        (3, "tre"),
+        (13, "tredici"),
+        (113, "centotredici"),
+        (213, "duecentotredici"),
+        (1013, "milletredici"),
+        (21113, "ventunmilacentotredici"),
+        (999999, "novecentonovantanovemilanovecentonovantanove"),
         (1, "uno"),
         (21, "ventuno"),
         (23, "ventitré"),

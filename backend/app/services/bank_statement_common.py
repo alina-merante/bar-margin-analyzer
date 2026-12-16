@@ -178,7 +178,7 @@ def numero_in_lettere(numero: int) -> str:
 
         result = prefix + (convert_small(remainder) if remainder else "")
 
-    if numero >= 20 and numero % 10 == 3:
+    if numero > 3 and result.endswith("tre"):
         result = result[:-3] + "tré"
 
     return result
