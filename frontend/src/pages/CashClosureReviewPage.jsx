@@ -23,7 +23,7 @@ export default function CashClosureReviewPage({
       );
 
   return (
-    <main className="main-content">
+    <main className="main cash-closure-review-page">
       <section className="upload-section">
         <div className="upload-history-card">
           <h2>Chiusure da verificare</h2>
