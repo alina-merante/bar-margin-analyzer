@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "../components/useDelayedLoading";
 import CustomSelect from "../components/CustomSelect";
 import CsvDocumentPreview from "../components/CsvDocumentPreview";
 import CashDocumentViewer from "../components/CashDocumentViewer";
@@ -9,6 +10,7 @@ import AlertBanner from "../components/AlertBanner.jsx";
 import CameraCapture from "../components/CameraCapture.jsx";
 import { useModalFocus } from "../components/useModalFocus.js";
 import { useProtectedFiles, useTenantApi } from "../ApiContext";
+import { preparePdfWorker } from "../pdfEngine";
 
 import {
   HISTORY_DATE_KIND_CIVIL,
@@ -231,6 +233,11 @@ function DocumentPreview({ document, onReady }) {
   }, [document, preview.loading, file.loading,
       preview.error, file.error, file.urls, onReady]);
 
+  const showDocumentLoading = useDelayedLoading(
+    preview.loading || file.loading,
+    document?.id
+  );
+
   if (!document) return null;
 
   const documentType = (document.document_type || "").toUpperCase();
@@ -239,7 +246,11 @@ function DocumentPreview({ document, onReady }) {
   // Split preview URLs solo se esiste e non è vuota
   const previewUrls = preview.urls;
 
-  if (preview.loading || file.loading) return <p>Caricamento documento...</p>;
+  if (preview.loading || file.loading) {
+    return showDocumentLoading
+      ? <p role="status">Caricamento documento...</p>
+      : null;
+  }
   if (preview.error || file.error) return <p role="alert">{preview.error || file.error}</p>;
 
   // Handler per errore di caricamento immagine
@@ -1142,6 +1153,7 @@ export default function UploadPage({
   isOwner = false,
   month,
   handleUpload,
+  handleBankPdfUpload,
   uploading,
   uploadMessage,
   uploadMessageVariant = "success",
@@ -1189,8 +1201,21 @@ export default function UploadPage({
     activeBarPermissions,
     isOwner
   );
+  const canReadBankDocuments =
+    hasPermission("documents.view_own") ||
+    hasPermission("documents.view_all");
+
+  const canCorrectBankEntry = (entry) =>
+    entry.kind === "document" &&
+    entry.raw?.section === "bank" &&
+    entry.raw?.bank_import_status === "pending" &&
+    Boolean(entry.raw?.bank_import_draft_id) &&
+    canReadBankDocuments &&
+    (hasPermission("documents.edit") ||
+      hasPermission("documents.review"));
 
   const canDeleteHistoryEntry = (entry) => {
+
     if (entry.kind === "invoice") {
       return hasPermission("invoices.delete") && Boolean(handleDeleteInvoice);
     }
@@ -1219,16 +1244,16 @@ export default function UploadPage({
     !usesTablePreview(selectedOtherDocument) ||
     readyArchiveDocument === selectedOtherDocument?.id;
 
-  const archiveImageUrl = selectedOtherDocument &&
-    ["PNG", "JPG", "JPEG", "WEBP"].includes(
-      (selectedOtherDocument.document_type || "").toUpperCase()
-    )
+  const archiveViewerUrl = selectedOtherDocument
     ? getDocumentFileUrl(selectedOtherDocument)
     : "";
 
   const useSharedArchiveViewer =
-    /[.](png|jpe?g|webp)$/i.test(archiveImageUrl);
-
+    /[.](png|jpe?g|webp)$/i.test(archiveViewerUrl) ||
+    (
+      selectedOtherDocument?.section === "bank" &&
+      /\.pdf$/i.test(archiveViewerUrl)
+    );
 
   const invoiceWithoutDocumentPreviewRef = useRef(null);
   const [documentToDelete, setDocumentToDelete] = useState(null);
@@ -1338,7 +1363,7 @@ export default function UploadPage({
       document.removeEventListener("pointerdown", handlePreviewPointerDown);
       document.removeEventListener("keydown", handlePreviewKeyDown);
     };
-  }, [selectedOtherDocument, selectedInvoiceWithoutDocument]);
+  }, [selectedOtherDocument, selectedInvoiceWithoutDocument, useSharedArchiveViewer]);
 
   useEffect(() => {
     setSelectedOtherDocument(null);
@@ -1411,10 +1436,10 @@ export default function UploadPage({
                 effectiveDate || document.created_at,
                 effectiveDate ? HISTORY_DATE_KIND_CIVIL : HISTORY_DATE_KIND_TIMESTAMP
               ),
-        statusLabel: getDocumentArchiveStatus(
-          document.status,
-          closureStatus
-        ),
+        statusLabel:
+          document.bank_import_status === "pending"
+            ? "Da correggere"
+            : getDocumentArchiveStatus(document.status, closureStatus),
         raw: document,
       };
     });
@@ -1460,6 +1485,40 @@ export default function UploadPage({
       status: selectedArchiveStatus,
     }),
     [historyEntries, archiveSearch, archiveCategory, selectedArchiveStatus]
+  );
+
+  const hasPreviewablePdf = canReadBankDocuments &&
+    filteredHistoryEntries.some(entry =>
+      entry.kind === "document" &&
+      entry.raw.section === "bank" &&
+      /[.]pdf$/i.test(getDocumentFileUrl(entry.raw) || "")
+    );
+
+  useEffect(() => {
+    if (!api || !hasPreviewablePdf) return;
+
+    const warmUp = () => {
+      preparePdfWorker(api).catch(() => {});
+    };
+
+    if (
+      typeof window.requestIdleCallback === "function" &&
+      typeof window.cancelIdleCallback === "function"
+    ) {
+      const id = window.requestIdleCallback(warmUp, {
+        timeout: 1500
+      });
+
+      return () => window.cancelIdleCallback(id);
+    }
+
+    const timer = window.setTimeout(warmUp, 250);
+    return () => window.clearTimeout(timer);
+  }, [api, hasPreviewablePdf]);
+
+  const showDeletingDocument = useDelayedLoading(deletingDocument);
+  const showUploadLoading = useDelayedLoading(
+    uploading || documentUploading
   );
 
   const historyPageSize = 10;
@@ -1746,8 +1805,18 @@ if (uploaded) setArchiveCategory("other");
                     event.target.value = "";
                     if (!file) return;
                     await handleValidatedUpload(file, "bank", async (selectedFile) => {
-                      await handleUpload(selectedFile, "bank");
                       setArchiveCategory("bank");
+                      setArchiveStatus("all");
+                      setHistoryPage(1);
+
+                      if (/\.pdf$/i.test(selectedFile.name)) {
+                        const id = await handleBankPdfUpload(selectedFile);
+                        if (id != null) {
+                          navigate(`/bank-imports/review/${id}`);
+                        }
+                      } else {
+                        await handleUpload(selectedFile, "bank");
+                      }
                     });
                   }}
                 />
@@ -1764,8 +1833,18 @@ if (uploaded) setArchiveCategory("other");
                     label="Scatta foto movimenti bancari"
                     buttonText="Scatta foto"
                     onCapture={(file) => handleValidatedUpload(file, "bank", async (selectedFile) => {
-                      await handleUpload(selectedFile, "bank");
                       setArchiveCategory("bank");
+                      setArchiveStatus("all");
+                      setHistoryPage(1);
+
+                      if (/\.pdf$/i.test(selectedFile.name)) {
+                        const id = await handleBankPdfUpload(selectedFile);
+                        if (id != null) {
+                          navigate(`/bank-imports/review/${id}`);
+                        }
+                      } else {
+                        await handleUpload(selectedFile, "bank");
+                      }
                     })}
                   />
                 </div>
@@ -1853,11 +1932,11 @@ if (uploaded) setArchiveCategory("other");
         </section>
       ) : null}
 
-      {(uploading || documentUploading || uploadMessage || uploadError || uploadFormatError ||
+      {(showUploadLoading || uploadMessage || uploadError || uploadFormatError ||
         documentUploadMessage || uploadWarnings.length > 0 || documentUploadError ||
         documentDeleteError || cashUploadError || otherUploadError || localDocumentMessage) ? (
         <section className="upload-feedback-area" aria-label="Esito dei caricamenti">
-          {uploading || documentUploading ? (
+          {showUploadLoading ? (
             <p className="upload-feedback">Caricamento in corso...</p>
           ) : null}
           {uploadMessage ? (
@@ -1916,12 +1995,15 @@ if (uploaded) setArchiveCategory("other");
             </AlertBanner>
           ) : null}
           {cashUploadError ? (
-            <AlertBanner variant="error" title="File troppo grande" onClose={() => setCashUploadError("")}>
+            <AlertBanner
+              variant="error"
+              onClose={() => setCashUploadError("")}
+            >
               {cashUploadError}
             </AlertBanner>
           ) : null}
           {otherUploadError ? (
-            <AlertBanner variant="error" title="File troppo grande" onClose={() => setOtherUploadError("")}>
+            <AlertBanner variant="error" onClose={() => setOtherUploadError("")}>
               {otherUploadError}
             </AlertBanner>
           ) : null}
@@ -2018,6 +2100,7 @@ if (uploaded) setArchiveCategory("other");
                         className="upload-archive-action"
                         onClick={() => openHistoryEntry(entry)}
                         aria-label={entry.kind === "invoice" ? "Apri fattura" : `Visualizza ${entry.title}`}
+                        title="Visualizza"
                       >
                 <svg width="16" height="16" viewBox="0 0 24 24"
                   fill="none" stroke="currentColor" strokeWidth="1.7"
@@ -2026,14 +2109,34 @@ if (uploaded) setArchiveCategory("other");
                   <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
                   <circle cx="12" cy="12" r="3"/>
                 </svg>
-                <span>Visualizza</span>
+
               </button>
+                      {canCorrectBankEntry(entry) ? (
+                        <button
+                          type="button"
+                          className="upload-archive-action"
+                          aria-label="Correggi movimenti bancari"
+                          title="Correggi movimenti bancari"
+                          onClick={() => navigate(
+                            `/bank-imports/review/${entry.raw.bank_import_draft_id}`
+                          )}
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" strokeWidth="1.7"
+                            strokeLinecap="round" strokeLinejoin="round"
+                            aria-hidden="true">
+                            <path d="M12 20h9M16 4l4 4M4 20l4-1L21 6l-4-4L4 15Z"/>
+                          </svg>
+
+                        </button>
+                      ) : <span className="upload-archive-action-placeholder" aria-hidden="true" />}
                       {canDeleteHistoryEntry(entry) ? (
                         <button
                           type="button"
                           className="upload-archive-action is-destructive"
                           onClick={() => deleteHistoryEntry(entry)}
                           aria-label={entry.kind === "invoice" ? "Elimina fattura" : `Elimina ${entry.title}`}
+                          title="Elimina"
                         >
                 <svg width="16" height="16" viewBox="0 0 24 24"
                   fill="none" stroke="currentColor" strokeWidth="1.7"
@@ -2041,9 +2144,9 @@ if (uploaded) setArchiveCategory("other");
                   aria-hidden="true">
                   <path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>
                 </svg>
-                <span>Elimina</span>
+
               </button>
-                      ) : null}
+                      ) : <span className="upload-archive-action-placeholder" aria-hidden="true" />}
                     </td>
                   </tr>
                 ))}
@@ -2084,7 +2187,7 @@ if (uploaded) setArchiveCategory("other");
         useSharedArchiveViewer ? (
           <CashDocumentViewer
             key={selectedOtherDocument.id}
-            fileUrl={archiveImageUrl}
+            fileUrl={archiveViewerUrl}
             autoOpen
             onDismiss={() => setSelectedOtherDocument(null)}
           />
@@ -2194,8 +2297,18 @@ if (uploaded) setArchiveCategory("other");
             </div>
 
             <p className="invoice-delete-warning">
-              Il documento sarà eliminato definitivamente.
-              Questa operazione non può essere annullata.
+              {documentToDelete.section === "bank" &&
+              !isCashClosureDocument(documentToDelete) ? (
+                <>
+                  Il documento sarà rimosso dall'archivio.
+                  I movimenti bancari già importati saranno conservati.
+                </>
+              ) : (
+                <>
+                  Il documento sarà eliminato definitivamente.
+                  Questa operazione non può essere annullata.
+                </>
+              )}
             </p>
             {documentDeleteError ? (
               <p className="upload-feedback error" role="alert">
@@ -2216,7 +2329,12 @@ if (uploaded) setArchiveCategory("other");
                 onClick={confirmDeleteDocument}
                 disabled={deletingDocument || !handleDeleteDocument}
               >
-                {deletingDocument ? "Eliminazione..." : "Elimina definitivamente"}
+                {showDeletingDocument
+                  ? "Eliminazione..."
+                  : documentToDelete.section === "bank" &&
+                    !isCashClosureDocument(documentToDelete)
+                    ? "Elimina"
+                    : "Elimina definitivamente"}
               </button>
             </div>
           </section>

@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "../components/useDelayedLoading";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -827,6 +828,17 @@ useEffect(() => {
     useSharedDocumentViewer ? null : selectedInvoiceRawUrl
   ]);
   const selectedInvoiceDocumentUrl = protectedInvoice.urls[0];
+
+  const showInvoiceLoading = useDelayedLoading(
+    protectedInvoice.loading, selectedInvoiceRawUrl
+  );
+
+  const showPaymentsLoading = useDelayedLoading(paymentsLoading);
+  const showReconciliationLoading = useDelayedLoading(reconciliationLoading);
+  const showManualSaving = useDelayedLoading(manualSaving);
+  const showInvoiceDeleting = useDelayedLoading(invoiceDeleting);
+  const showUnlinkSaving = useDelayedLoading(unlinkSaving);
+  const showReconciliationSaving = useDelayedLoading(reconciliationSaving);
   const selectedInvoiceIsImage = /\.(jpg|jpeg|png|webp|pdf)($|[?#])/i.test(selectedInvoiceRawUrl);
   const selectedInvoicePreviewUrl = selectedInvoiceDocumentUrl && /\.pdf$/i.test(selectedInvoiceRawUrl)
     ? `${selectedInvoiceDocumentUrl}#toolbar=0&navpanes=0&scrollbar=1&view=FitH`
@@ -1481,7 +1493,7 @@ useEffect(() => {
                   }
                 }}
               >
-                {invoiceDeleting ? "Eliminazione..." : "Elimina fattura"}
+                {showInvoiceDeleting ? "Eliminazione..." : "Elimina fattura"}
               </button>
             </div>
           </section>
@@ -1539,7 +1551,7 @@ useEffect(() => {
               </div>
             </div>
 
-            {paymentsLoading ? (
+            {showPaymentsLoading ? (
               <p className="invoice-reconciliation-state" role="status">Caricamento pagamenti...</p>
             ) : null}
 
@@ -1607,7 +1619,7 @@ useEffect(() => {
                     aria-busy={reconciliationLoading}
                     onClick={() => openReconciliation(paymentsInvoice)}
                   >
-                    {reconciliationLoading
+                    {showReconciliationLoading
                       ? "Caricamento movimenti..."
                       : "+ Associa un pagamento"}
                   </button>
@@ -1671,7 +1683,7 @@ useEffect(() => {
                     onClick={confirmUnlinkPayment}
                     disabled={unlinkSaving}
                   >
-                    {unlinkSaving ? "Scollegamento..." : "Conferma rimozione"}
+                    {showUnlinkSaving ? "Scollegamento..." : "Conferma rimozione"}
                   </button>
                 </div>
               </div>
@@ -1771,7 +1783,7 @@ useEffect(() => {
                 }
               }}
             >
-              {paymentsLoading
+              {showPaymentsLoading
                 ? "Caricamento pagamenti..."
                 : "← Torna ai pagamenti"}
             </button>
@@ -1782,7 +1794,7 @@ useEffect(() => {
               </h3>
             ) : null}
 
-            {reconciliationLoading ? (
+            {showReconciliationLoading ? (
               <p className="invoice-reconciliation-state" role="status">Caricamento movimenti...</p>
             ) : null}
 
@@ -1895,7 +1907,7 @@ useEffect(() => {
   onClick={confirmReconciliation}
   disabled={reconciliationSaving || paymentsLoading}
 >
-  {reconciliationSaving ? "Associazione..." : "Conferma associazione"}
+  {showReconciliationSaving ? "Associazione..." : "Conferma associazione"}
 </button>
                 </div>
               </div>
@@ -1923,7 +1935,11 @@ useEffect(() => {
       </button>
 
       <div className="invoice-preview-body invoice-preview-body-only-document">
-        {protectedInvoice.loading ? <p>Caricamento documento...</p> : protectedInvoice.error ? (
+        {protectedInvoice.loading ? (
+          showInvoiceLoading
+            ? <p role="status">Caricamento documento...</p>
+            : null
+        ) : protectedInvoice.error ? (
           <p role="alert">{protectedInvoice.error}</p>
         ) : selectedInvoiceDocumentUrl ? (
           <div className="invoice-preview-document full">
@@ -2080,7 +2096,7 @@ useEffect(() => {
                 onClick={submitManualInvoice}
                 disabled={manualSaving}
               >
-                {manualSaving ? "Salvataggio..." : "Salva fattura"}
+                {showManualSaving ? "Salvataggio..." : "Salva fattura"}
               </button>
             </div>
           </div>

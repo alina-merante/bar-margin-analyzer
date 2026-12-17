@@ -141,7 +141,7 @@ test("AlertBanner without onClose renders no close button", () => {
   assert.doesNotMatch(renderBanner({ variant: "error", children: "x" }), /<button/);
 });
 
-test("AlertBanner dismisses on outside pointer and Escape without cancelling app actions", () => {
+test("AlertBanner dismisses on outside click and Escape without cancelling app actions", () => {
   const listeners = new Map();
   const eventTarget = {
     addEventListener: (type, listener) => listeners.set(type, listener),
@@ -156,7 +156,9 @@ test("AlertBanner dismisses on outside pointer and Escape without cancelling app
   let prevented = false;
   let propagationStopped = false;
 
-  listeners.get("pointerdown")({
+  assert.equal(listeners.has("pointerdown"), false);
+  appActionCount += 1;
+  listeners.get("click")({
     target: "app-button",
     preventDefault: () => {
       prevented = true;
@@ -165,14 +167,12 @@ test("AlertBanner dismisses on outside pointer and Escape without cancelling app
       propagationStopped = true;
     },
   });
-  appActionCount += 1;
-
   assert.equal(closeCount, 1);
   assert.equal(appActionCount, 1);
   assert.equal(prevented, false);
   assert.equal(propagationStopped, false);
 
-  listeners.get("pointerdown")({ target: "inside-alert" });
+  listeners.get("click")({ target: "inside-alert" });
   assert.equal(closeCount, 1);
   listeners.get("keydown")({ key: "Escape" });
   assert.equal(closeCount, 2);

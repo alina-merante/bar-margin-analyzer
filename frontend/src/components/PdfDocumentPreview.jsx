@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+import { preparePdfWorker, invalidatePdfWorker } from "../pdfEngine";
+import { useTenantApi } from "../ApiContext";
 
 export default function PdfDocumentPreview({
   url,
   zoomed,
+  paginationHost,
   onReady,
   onError,
 }) {
+  const api = useTenantApi();
   const canvasRef = useRef(null);
   const [document, setDocument] = useState(null);
   const [pageNumber, setPageNumber] = useState(1);
@@ -13,32 +19,37 @@ export default function PdfDocumentPreview({
   useEffect(() => {
     let active = true;
     let loadingTask;
+    let activeWorker;
+    let initialized = false;
 
     async function load() {
       try {
-        const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-        const worker = await import(
-          "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"
-        );
+        const { pdfjs, worker } = await preparePdfWorker(api);
 
         if (!active) return;
 
-        pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+        activeWorker = worker;
 
         loadingTask = pdfjs.getDocument({
           url,
+          worker,
           isEvalSupported: false,
           enableXfa: false,
         });
 
         const pdf = await loadingTask.promise;
+        initialized = true;
+
 
         if (active) {
           setPageNumber(1);
           setDocument(pdf);
         }
-      } catch {
-        if (active) onError();
+      } catch (error) {
+        if (active) {
+          console.error("[PDF] Errore caricamento:", error);
+          onError();
+        }
       }
     }
 
@@ -46,9 +57,19 @@ export default function PdfDocumentPreview({
 
     return () => {
       active = false;
-      loadingTask?.destroy().catch(() => {});
+      if (!loadingTask) return;
+
+      if (!initialized) {
+        loadingTask.destroy().catch(() => {});
+        invalidatePdfWorker(api, activeWorker);
+        return;
+      }
+
+      loadingTask.destroy().catch(() => {
+        invalidatePdfWorker(api, activeWorker);
+      });
     };
-  }, [url, onError]);
+  }, [api, url, onError]);
 
   useEffect(() => {
     if (!document) return;
@@ -58,6 +79,10 @@ export default function PdfDocumentPreview({
 
     async function render() {
       try {
+        if (canvasRef.current) {
+          canvasRef.current.dataset.renderState = "rendering";
+        }
+
         const page = await document.getPage(pageNumber);
 
         if (!active || !canvasRef.current) return;
@@ -84,9 +109,13 @@ export default function PdfDocumentPreview({
 
         await renderTask.promise;
 
-        if (active) onReady();
+        if (active) {
+          canvas.dataset.renderState = "ready";
+          onReady();
+        }
       } catch (error) {
         if (active && error.name !== "RenderingCancelledException") {
+          console.error("[PDF] Errore rendering:", error);
           onError();
         }
       }
@@ -102,7 +131,7 @@ export default function PdfDocumentPreview({
 
   return (
     <div className="pdf-document-preview">
-      {document && document.numPages > 1 && (
+      {document && document.numPages > 1 && paginationHost && createPortal(
         <nav className="pdf-document-pagination"
              aria-label="Pagine documento">
           <button
@@ -113,7 +142,7 @@ export default function PdfDocumentPreview({
             ‹
           </button>
 
-          <span>{pageNumber} / {document.numPages}</span>
+          <span>{pageNumber} di {document.numPages}</span>
 
           <button
             type="button"
@@ -122,10 +151,15 @@ export default function PdfDocumentPreview({
           >
             ›
           </button>
-        </nav>
+        </nav>, paginationHost
       )}
 
-      <canvas ref={canvasRef} aria-label={`Pagina ${pageNumber}`} />
+      <canvas
+        key={`${pageNumber}-${zoomed}`}
+        ref={canvasRef}
+        data-render-state="loading"
+        aria-label={`Pagina ${pageNumber}`}
+      />
     </div>
   );
 }

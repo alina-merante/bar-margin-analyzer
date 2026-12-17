@@ -892,7 +892,7 @@
   }
 
   .dashboard-right-column > .card {
-    padding: 12px;
+    padding: 10px;
     border-radius: 12px;
     min-height: 0;
   }
@@ -954,8 +954,8 @@
   }
 
   .daily-reminder-card {
-    padding: 12px;
-    margin-top: 12px;
+    padding: 10px;
+    margin-top: 8px;
     border-radius: 12px;
   }
 
@@ -972,8 +972,8 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    padding: 10px;
-    gap: 4px 8px;
+    padding: 8px;
+    gap: 3px 8px;
   }
 
   .daily-reminder-top {
@@ -4965,6 +4965,19 @@ and (orientation: landscape) {
     min-width: 0;
   }
 
+  .dashboard-page .dashboard-kpi-card .kpi-pill {
+    box-sizing: border-box;
+    justify-content: center;
+    align-items: center;
+    max-width: 100%;
+    min-height: 26px;
+    margin-top: 6px;
+    padding: 5px 8px;
+    font-size: 11px;
+    line-height: 1.2;
+    text-align: center;
+  }
+
   .dashboard-page .kpi-value {
     white-space: nowrap;
     font-size: clamp(12px, 3.8vw, 18px);
@@ -5413,6 +5426,12 @@ and (orientation: landscape) {
   .dashboard-shell .dashboard-page .dashboard-invoices-card
   .invoice-critical-list {
     --invoice-row-height: 112px;
+  }
+
+  .dashboard-shell .dashboard-page .dashboard-invoices-card
+  .invoice-critical-list.is-empty {
+    grid-auto-rows: auto;
+    padding-right: 0;
   }
 }
 
@@ -11062,8 +11081,8 @@ button:not(:disabled):hover {
   .upload-redesign .upload-daily-panel {
     align-items: stretch;
     flex-direction: column;
-    gap: 16px;
-    padding: 18px;
+    gap: 10px;
+    padding: 16px;
   }
 
   .upload-redesign .upload-daily-copy h2 {
@@ -11102,7 +11121,8 @@ button:not(:disabled):hover {
   .upload-redesign .upload-category-panel {
     align-items: stretch;
     flex-direction: column;
-    gap: 14px;
+    gap: 10px;
+    padding-top: 12px;
   }
 
   .upload-redesign .upload-archive-header {
@@ -11169,10 +11189,24 @@ button:not(:disabled):hover {
     grid-column: 1 / -1;
   }
 
+  .upload-redesign .upload-archive-table td[data-label="Stato"] {
+    align-content: center;
+    justify-items: start;
+  }
+
+  .upload-redesign .upload-archive-table .upload-status-badge {
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
+    min-height: 24px;
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+
   .upload-redesign .upload-archive-table .upload-archive-actions {
     grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, 44px);
     gap: 8px;
   }
 
@@ -11203,7 +11237,7 @@ button:not(:disabled):hover {
 
 @container upload-redesign (max-width: 380px) {
   .upload-redesign .upload-archive-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .upload-redesign .upload-archive-search {
@@ -12244,40 +12278,73 @@ button:not(.invoice-manual-submit) {
     width: min(760px, calc(100vw - 24px));
 }
 
-.dashboard-shell .pdf-document-preview {
-    min-width: 0;
-    background: #fff;
-}
 
-.dashboard-shell .pdf-document-preview canvas {
-    display: block;
-    max-width: none;
-    margin: 0 auto;
-    background: #fff;
-}
 
-.dashboard-shell .pdf-document-pagination {
-    display: flex;
-    align-items: center;
+
+
+
+
+/* Archivio integrato: tre azioni simmetriche */
+
+.dashboard-shell .upload-redesign
+.upload-archive-table td.upload-archive-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 40px);
     justify-content: center;
-    gap: 12px;
-    padding: 8px;
-    position: sticky;
-    left: 0;
-    top: 0;
-    background: #fffcf7;
+    align-items: center;
+    gap: 6px;
 }
 
-.dashboard-shell .pdf-document-pagination button {
+.dashboard-shell .upload-redesign
+.upload-archive-table td.upload-archive-actions
+.upload-archive-action {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    margin: 0;
+    padding: 0;
+}
+
+.dashboard-shell .upload-redesign
+.upload-archive-action-placeholder {
     width: 40px;
     height: 40px;
-    border: 1px solid #e5d4bf;
-    border-radius: 8px;
-    background: #fff;
-    color: #795025;
-    font-size: 22px;
+    visibility: hidden;
+    pointer-events: none;
 }
 
-.dashboard-shell .pdf-document-pagination button:disabled {
-    opacity: .4;
+@container upload-redesign (max-width: 700px) {
+    .dashboard-shell .upload-redesign
+    .upload-archive-table td.upload-archive-actions {
+        grid-template-columns: repeat(3, 44px);
+        justify-content: end;
+        gap: 8px;
+        width: auto;
+        grid-column: 1 / -1;
+    }
+
+    .dashboard-shell .upload-redesign
+    .upload-archive-table td.upload-archive-actions
+    .upload-archive-action,
+    .dashboard-shell .upload-redesign
+    .upload-archive-action-placeholder {
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        min-height: 44px;
+    }
+}
+
+@container upload-redesign (min-width: 320px) and (max-width: 700px) {
+    .dashboard-shell .upload-redesign
+    .upload-archive-table tbody tr {
+        grid-template-columns: minmax(0, 1fr) minmax(148px, 1fr);
+    }
+
+    .dashboard-shell .upload-redesign
+    .upload-archive-table td.upload-archive-actions {
+        grid-column: 2;
+        align-self: center;
+    }
 }

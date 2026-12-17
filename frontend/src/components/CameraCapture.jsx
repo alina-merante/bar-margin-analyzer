@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDelayedLoading } from "./useDelayedLoading";
 
 export default function CameraCapture({
   onCapture,
@@ -16,20 +17,17 @@ export default function CameraCapture({
   const [photo, setPhoto] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [showLoading, setShowLoading] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  const showLoading = useDelayedLoading(
+    !error && (loading || Boolean(stream && !ready && !photo))
+  );
 
   useEffect(() => {
-    if (!loading) return;
-
-    const timer = setTimeout(() => {
-      setShowLoading(true);
-      if (dialogRef.current && !dialogRef.current.open) {
-        dialogRef.current.showModal();
-      }
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [loading]);
-  const [ready, setReady] = useState(false);
+    if (showLoading && dialogRef.current && !dialogRef.current.open) {
+      dialogRef.current.showModal();
+    }
+  }, [showLoading]);
 
   function stopCamera() {
     requestRef.current += 1;
@@ -59,7 +57,6 @@ export default function CameraCapture({
     setError("");
     setStream(null);
     setReady(false);
-    setShowLoading(false);
     setLoading(true);
 
     try {
@@ -161,6 +158,8 @@ export default function CameraCapture({
         className={className}
         aria-label={label}
         onPointerDown={(event) => event.stopPropagation()}
+        disabled={loading || Boolean(stream && !ready)}
+        aria-busy={loading || Boolean(stream && !ready)}
         onClick={startCamera}
       >
         {buttonText}

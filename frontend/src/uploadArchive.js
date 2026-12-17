@@ -142,7 +142,7 @@ export function formatUploadHistoryCount(count) {
 
 export function getUploadStatusTone(status) {
   if (["Elaborato", "Approvato", "Approvata", "Pagata"].includes(status)) return "success";
-  if (["In attesa", "In elaborazione", "Caricato", "Da pagare", "Da verificare"].includes(status)) {
+  if (["In attesa", "In elaborazione", "Caricato", "Da pagare", "Da verificare", "Da correggere"].includes(status)) {
     return "waiting";
   }
   if (["Elaborazione non riuscita", "Errore", "Rifiutata", "Rifiutato"].includes(status)) return "error";

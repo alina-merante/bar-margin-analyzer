@@ -32,6 +32,7 @@ from app.config import (
 )
 from app.permissions import DelegablePermission
 from app.models.document import Document
+from app.models.bank_import_draft import BankImportDraft, BankImportDraftRow
 from app.models.cash_closure_intake import CashClosureIntake
 from app.models.daily_cash_closure import DailyCashClosure
 from app.models.transaction import Transaction
@@ -73,6 +74,7 @@ def document_to_dict(
     document: Document,
     transaction_date_range: tuple[dt.date, dt.date] | None = None,
     cash_date: dt.date | None = None,
+    bank_draft: BankImportDraft | None = None,
 ) -> dict:
     file_url, preview_url = document_urls(document)
     result = {
@@ -91,12 +93,22 @@ def document_to_dict(
     }
 
     if document.section == "bank":
-        if document.period_start is not None and document.period_end is not None:
+        if (
+            bank_draft is None
+            and document.period_start is not None
+            and document.period_end is not None
+        ):
             transaction_date_range = (
                 document.period_start,
                 document.period_end,
             )
 
+        result["bank_import_draft_id"] = (
+            bank_draft.id if bank_draft else None
+        )
+        result["bank_import_status"] = (
+            bank_draft.status if bank_draft else None
+        )
         result["effective_date"] = (
             transaction_date_range[0].isoformat() if transaction_date_range else None
         )
@@ -879,7 +891,10 @@ def list_documents(
         DelegablePermission.DOCUMENTS_VIEW_ALL,
     )
 
-    query = select(Document).where(Document.bar_id == context.bar.id)
+    query = select(Document).where(
+        Document.bar_id == context.bar.id,
+        Document.deleted_at.is_(None),
+    )
 
     if scope == "own":
         query = query.where(
@@ -912,9 +927,46 @@ def list_documents(
         )
         effective_cash_date = func.coalesce(closure_date, pending_date)
         is_cash = Document.section.in_(("cash", "cash_closure"))
+        is_bank = Document.section == "bank"
+
+        bank_dates = (
+            select(BankImportDraftRow.id)
+            .join(
+                BankImportDraft,
+                BankImportDraft.id == BankImportDraftRow.draft_id,
+            )
+            .where(
+                BankImportDraft.document_id == Document.id,
+                BankImportDraft.bar_id == context.bar.id,
+                BankImportDraftRow.is_deleted.is_(False),
+                BankImportDraftRow.booking_date.is_not(None),
+            )
+            .correlate(Document)
+        )
+
+        has_bank_dates = bank_dates.exists()
+
+        has_bank_dates_in_month = bank_dates.where(
+            BankImportDraftRow.booking_date.between(start, end)
+        ).exists()
+
         query = query.where(
             or_(
-                and_(~is_cash, Document.month == month),
+                and_(
+                    ~is_cash,
+                    ~is_bank,
+                    Document.month == month,
+                ),
+                and_(
+                    is_bank,
+                    or_(
+                        has_bank_dates_in_month,
+                        and_(
+                            ~has_bank_dates,
+                            Document.month == month,
+                        ),
+                    ),
+                ),
                 and_(
                     is_cash,
                     or_(
@@ -934,6 +986,19 @@ def list_documents(
     ]
     transaction_date_ranges = {}
     cash_dates = {}
+    bank_drafts = {}
+
+    if bank_document_ids:
+        drafts = db.scalars(
+            select(BankImportDraft).where(
+                BankImportDraft.document_id.in_(bank_document_ids),
+                BankImportDraft.bar_id == context.bar.id,
+            )
+        ).all()
+
+        bank_drafts = {
+            draft.document_id: draft for draft in drafts
+        }
 
     if bank_document_ids:
         date_rows = db.execute(
@@ -952,6 +1017,33 @@ def list_documents(
             document_id: (minimum_date, maximum_date)
             for document_id, minimum_date, maximum_date in date_rows
         }
+
+    # PDF bancari: intervallo completo dei movimenti della bozza,
+    # inclusi quelli esclusi dall'importazione perché duplicati.
+    if bank_drafts:
+        draft_date_rows = db.execute(
+            select(
+                BankImportDraft.document_id,
+                func.min(BankImportDraftRow.booking_date),
+                func.max(BankImportDraftRow.booking_date),
+            )
+            .join(
+                BankImportDraftRow,
+                BankImportDraftRow.draft_id == BankImportDraft.id,
+            )
+            .where(
+                BankImportDraft.document_id.in_(list(bank_drafts)),
+                BankImportDraft.bar_id == context.bar.id,
+                BankImportDraftRow.booking_date.is_not(None),
+                BankImportDraftRow.is_deleted.is_(False),
+            )
+            .group_by(BankImportDraft.document_id)
+        ).all()
+
+        transaction_date_ranges.update({
+            document_id: (minimum_date, maximum_date)
+            for document_id, minimum_date, maximum_date in draft_date_rows
+        })
 
     if cash_document_ids:
         cash_rows = db.execute(
@@ -981,6 +1073,7 @@ def list_documents(
             document,
             transaction_date_ranges.get(document.id),
             cash_dates.get(document.id),
+            bank_drafts.get(document.id),
         )
         for document in documents
     ]
@@ -1005,6 +1098,7 @@ def bank_document_table_preview(
             Document.id == document_id,
             Document.bar_id == context.bar.id,
             Document.section == "bank",
+            Document.deleted_at.is_(None),
         )
     )
     extension = (
@@ -1046,13 +1140,20 @@ def bank_document_table_preview(
 @router.delete("/{document_id}")
 def delete_document(
     document_id: int,
+    request: Request,
     _auth_session: AuthSession = Depends(require_session_csrf),
     context: BarContext = Depends(get_active_bar_context),
     db: Session = Depends(get_db),
 ) -> dict:
+    context = revalidate_active_bar_context(
+        request, db, context.bar.id, lock=True
+    )
+
     document = db.scalar(
         select(Document).where(
-            Document.id == document_id, Document.bar_id == context.bar.id
+            Document.id == document_id,
+            Document.bar_id == context.bar.id,
+            Document.deleted_at.is_(None),
         )
     )
 
@@ -1117,6 +1218,38 @@ def delete_document(
 
     require_financial_permissions(context, required_permission)
 
+    if document.section == "bank" and not is_cash_document:
+        scope = financial_read_scope(
+            context,
+            DelegablePermission.DOCUMENTS_VIEW_OWN,
+            DelegablePermission.DOCUMENTS_VIEW_ALL,
+        )
+
+        if (
+            scope == "own"
+            and document.created_by_user_id != context.user.id
+        ):
+            raise HTTPException(
+                status_code=404, detail="document not found"
+            )
+
+    linked_bank_draft = db.scalar(
+        select(BankImportDraft).where(
+            BankImportDraft.document_id == document.id
+        ).with_for_update()
+    )
+
+    if linked_bank_draft is not None:
+        if (
+            linked_bank_draft.bar_id != context.bar.id
+            or document.section != "bank"
+            or is_cash_document
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="inconsistent document links",
+            )
+
     if any(intake.status == "approved" for intake in intakes):
         raise HTTPException(
             status_code=409,
@@ -1132,7 +1265,16 @@ def delete_document(
     for cash_closure in cash_closures:
         db.delete(cash_closure)
 
-    db.delete(document)
+    if document.section == "bank" and not is_cash_document:
+        document.deleted_at = dt.datetime.now(dt.timezone.utc)
+        document.deleted_by_user_id = context.user.id
+
+        if linked_bank_draft is not None:
+            linked_bank_draft.document_deleted_at = document.deleted_at
+            linked_bank_draft.version += 1
+
+    else:
+        db.delete(document)
     db.commit()
 
     return {"ok": True, "deleted_document_id": document_id}

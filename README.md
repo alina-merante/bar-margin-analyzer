@@ -117,3 +117,26 @@ più stretti, con azioni adattive e categorie senza emoji.
 La build frontend del 30 novembre 2026 è riuscita.
 Restano da completare le verifiche grafiche residue,
 i test funzionali dedicati e la regressione complessiva.
+
+### Importazione bancaria PDF
+
+Sono implementati il parser PDF nativo, il salvataggio delle
+bozze, le API e l'interfaccia di revisione, i controlli di
+quadratura, la gestione dei duplicati e l'importazione
+automatica dei documenti privi di anomalie.
+
+I movimenti che richiedono correzioni possono essere
+revisionati prima della conferma.
+
+L'eliminazione logica dei documenti bancari conserva
+gli originali e i movimenti gia importati.
+
+L'integrazione con il branch responsive comprende il
+supporto CSV ed Excel e il visualizzatore PDF condiviso.
+
+Il collaudo complessivo dell'integrazione resta da completare.
+L'OCR dei PDF scansionati e delle fotografie non e ancora
+implementato.
+
+Dettagli tecnici e verifiche in
+[README_ARCHITECTURE.md](README_ARCHITECTURE.md).

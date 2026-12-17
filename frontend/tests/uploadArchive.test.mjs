@@ -173,10 +173,21 @@ test("il redesign conserva gli handler di upload e le azioni dell'archivio", asy
 
   assert.match(pageSource, /handleCashDocument/);
   assert.match(pageSource, /uploadInvoiceAndGoToInvoices/);
+  const bankSection = pageSource.split(
+    'selectedUploadCategory === "bank" ?'
+  )[1].split('selectedUploadCategory === "cash-ledger" ?')[0];
+
   assert.match(
-    pageSource,
-    /handleValidatedUpload\(file,\s*"bank",\s*async \(selectedFile\) => \{\s*await handleUpload\(selectedFile,\s*"bank"\)/
+    bankSection,
+    /handleValidatedUpload\(file,\s*"bank",\s*async \(selectedFile\) =>/
   );
+
+  const routingPattern = /if \(\/\\\.pdf\$\/i\.test\(selectedFile\.name\)\) \{\s*const id = await handleBankPdfUpload\(selectedFile\);\s*if \(id != null\) \{\s*navigate\(`\/bank-imports\/review\/\$\{id\}`\);\s*\}\s*\} else \{\s*await handleUpload\(selectedFile,\s*"bank"\);/g;
+
+  assert.equal([...bankSection.matchAll(routingPattern)].length, 2);
+
+  assert.match(pageSource, /canCorrectBankEntry\(entry\)/);
+  assert.match(pageSource, /entry\.raw\.bank_import_draft_id/);
   assert.match(pageSource, /handleOtherDocument/);
   assert.match(pageSource, /openHistoryEntry\(entry\)/);
   assert.match(pageSource, /deleteHistoryEntry\(entry\)/);
@@ -237,4 +248,10 @@ test("lo storico cassa utilizza il client API del bar attivo", () => {
   assert.match(source, /await api\.fetch\(\s*`\/api\/cash-closures\/history/);
   assert.match(source, /setCashClosureHistorySnapshot\(\{ api, month, history \}\)/);
   assert.match(source, /cashClosureHistorySnapshot\?\.api === api/);
+});
+
+
+test("lo stato bancario Da correggere usa il tono di attesa", async () => {
+  const { getUploadStatusTone } = await import("../src/uploadArchive.js");
+  assert.equal(getUploadStatusTone("Da correggere"), "waiting");
 });

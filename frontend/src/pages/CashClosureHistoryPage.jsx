@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "../components/useDelayedLoading";
 import { useEffect, useState } from "react";
 import { useTenantApi } from "../ApiContext";
 import CashDocumentViewer from "../components/CashDocumentViewer";
@@ -222,6 +223,11 @@ export default function CashClosureHistoryPage({
     error: "",
   };
 
+  const showAnnulmentBusy = useDelayedLoading(annulment.busy);
+  const showHistoryLoading = useDelayedLoading(
+    current.loading, api, `${activeBarId}:${month}:${filter}`
+  );
+
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(current.items.length / pageSize));
   const currentPage = Math.min(page, pageCount);
@@ -280,7 +286,7 @@ export default function CashClosureHistoryPage({
             <p role="alert">{refreshWarning}</p>
           )}
 
-          {current.loading && (
+          {showHistoryLoading && (
             <p role="status">Caricamento dello storico...</p>
           )}
 
@@ -434,7 +440,7 @@ export default function CashClosureHistoryPage({
                             disabled={!annulment.reason.trim() || annulment.busy}
                             onClick={confirmAnnulment}
                           >
-                            {annulment.busy
+                            {showAnnulmentBusy
                               ? "Annullamento in corso..."
                               : "Conferma annullamento"}
                           </button>

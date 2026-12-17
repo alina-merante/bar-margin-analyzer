@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "../components/useDelayedLoading";
 import { Link } from "react-router-dom";
 import { useMemo } from "react";
 import {
@@ -56,6 +57,25 @@ function getReminderTone(value, fallbackTone = "danger", isCivilDate = false) {
 }
 
 
+
+function ReminderIcon({ name }) {
+  const paths = {
+    cash: <><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M6 7V3h12v4M7 12h10M7 17h2m3 0h2m3 0h1"/></>,
+    bank: <><path d="M3 9l9-6 9 6H3Zm0 12h18M6 10v8m6-8v8m6-8v8"/></>,
+    invoice: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6m-6 4h6m-6 4h4"/></>,
+    clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+    sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></>,
+  };
+
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24"
+      fill="none" stroke="currentColor" strokeWidth="1.7"
+      strokeLinecap="round" strokeLinejoin="round"
+      aria-hidden="true">
+      {paths[name]}
+    </svg>
+  );
+}
 
 function CategoryExpensesChart({ items }) {
   const colors = [
@@ -184,6 +204,11 @@ export default function DashboardPage({
       ? Math.max(0, (Number(pnl.profit) / Number(pnl.revenue)) * 100)
       : 0;
 
+  const hasTrendData = trend.some(
+    item => (Number(item.revenue) || 0) !== 0 ||
+            (Number(item.expenses) || 0) !== 0
+  );
+
   const trendMax = Math.max(
     ...trend.flatMap((item) => [
       Number(item.revenue) || 0,
@@ -205,7 +230,7 @@ export default function DashboardPage({
 
   const reminders = [
     {
-      icon: "🖨️",
+      icon: "cash",
       badge: daysAgoLabel(latestPosUploadDate, latestPosUploadDateIsCivil),
       title: "Cassa",
       text: latestPosUploadDate
@@ -216,7 +241,7 @@ export default function DashboardPage({
       tone: getReminderTone(latestPosUploadDate, "danger", latestPosUploadDateIsCivil),
     },
     {
-      icon: "🏦",
+      icon: "bank",
       badge: daysAgoLabel(latestBankTransactionDate, true),
       title: "Movimenti bancari",
       text: latestBankTransactionDate
@@ -227,7 +252,7 @@ export default function DashboardPage({
       tone: getReminderTone(latestBankTransactionDate, "warning", true),
     },
     {
-  icon: "🧾",
+  icon: "invoice",
   badge: allOverdueInvoices.length ? "SCADUTA" : "OK",
   title: "Fatture scadute",
   text: allOverdueInvoices.length
@@ -242,7 +267,7 @@ export default function DashboardPage({
   tone: allOverdueInvoices.length ? "danger" : "neutral",
 },
     {
-      icon: "⏰",
+      icon: "clock",
       badge: firstDueInvoice ? "TRA POCO" : "OK",
       title: firstDueInvoice?.supplier || "Prossime scadenze",
       text: firstDueInvoice
@@ -256,13 +281,17 @@ export default function DashboardPage({
     },
   ];
 
+  const showDashboardLoading = useDelayedLoading(loading);
+
   if (loading) {
     return (
       <main className="main">
-        <div className="card">
-          <div className="card-title">Caricamento dashboard</div>
-          <div className="card-sub">Sto recuperando i dati del mese selezionato.</div>
-        </div>
+        {showDashboardLoading && (
+          <div className="card" role="status">
+            <div className="card-title">Caricamento dashboard</div>
+            <div className="card-sub">Sto recuperando i dati del mese selezionato.</div>
+          </div>
+        )}
       </main>
     );
   }
@@ -358,19 +387,19 @@ export default function DashboardPage({
         <article className="dashboard-kpi-card">
           <div className="kpi-label">Ricavi totali</div>
           <div className="kpi-value">{formatEuro(pnl.revenue)}</div>
-          <span className="kpi-pill green">↑ Ricavi registrati</span>
+          <span className="kpi-pill green">Ricavi registrati</span>
         </article>
 
         <article className="dashboard-kpi-card">
           <div className="kpi-label">Costi totali</div>
           <div className="kpi-value">{formatEuro(pnl.expenses)}</div>
-          <span className="kpi-pill red">↑ Spese registrate</span>
+          <span className="kpi-pill red">Spese registrate</span>
         </article>
 
         <article className="dashboard-kpi-card">
           <div className="kpi-label">Da pagare</div>
           <div className="kpi-value">{formatEuro(pendingInvoicesAmount)}</div>
-          <span className="kpi-pill yellow">⚠ {pendingInvoices.length} in sospeso</span>
+          <span className="kpi-pill yellow">{pendingInvoices.length} in sospeso</span>
         </article>
       </section>
 
@@ -380,6 +409,8 @@ export default function DashboardPage({
           <div className="card-title">Ricavi vs Costi</div>
           <div className="card-sub">Ultimi 6 mesi</div>
 
+          {hasTrendData ? (
+          <>
           <div className="chart-bars dashboard-chart-bars">
             {trend.map((item) => {
               const revenue = Number(item.revenue) || 0;
@@ -427,6 +458,12 @@ export default function DashboardPage({
               <span className="legend-dot legend-costi" /> Costi
             </div>
           </div>
+          </>
+          ) : (
+            <p className="small-muted">
+              Nessun ricavo o costo registrato negli ultimi 6 mesi.
+            </p>
+          )}
         </article>
 
 
@@ -505,7 +542,7 @@ export default function DashboardPage({
             </div>
 
             <div
-              className="invoice-critical-list"
+              className={`invoice-critical-list${criticalInvoices.length ? "" : " is-empty"}`}
               tabIndex={criticalInvoices.length > 0 ? 0 : undefined}
               role="region"
               aria-label="Elenco fatture da pagare"
@@ -555,7 +592,7 @@ export default function DashboardPage({
       {showTodayReminders ? (
       <section className="daily-reminder-card">
         <div className="daily-reminder-head">
-          <div className="daily-reminder-icon">☀️</div>
+          <div className="daily-reminder-icon"><ReminderIcon name="sun" /></div>
 
           <div>
             <h2>Promemoria di oggi — {todayLabel}</h2>
@@ -571,7 +608,7 @@ export default function DashboardPage({
               key={item.title}
             >
               <div className="daily-reminder-top">
-                <span className="daily-reminder-big-icon">{item.icon}</span>
+                <span className="daily-reminder-big-icon"><ReminderIcon name={item.icon} /></span>
                 <span className="daily-reminder-badge">{item.badge}</span>
               </div>
 

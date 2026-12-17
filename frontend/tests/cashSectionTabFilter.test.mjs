@@ -185,10 +185,17 @@ test("upload format choices stay technical and category titles are not repeated"
   assert.doesNotMatch(html, /<h3>(?:Fatture fornitori|Movimenti bancari|Pagamenti in contanti|Altro documento)<\/h3>/);
 });
 
-test("mobile archive hides redundant labels and tablet actions use two columns", async () => {
+test("mobile archive hides redundant labels and archive actions use three fixed positions", async () => {
   const styles = await readFile(new URL("../src/responsive.css", import.meta.url), "utf8");
 
   assert.match(styles, /td\[data-label="Documento"\]::before,[\s\S]*?td\[data-label="Azioni"\]::before\s*\{\s*content:\s*none/);
-  assert.match(styles, /@container upload-redesign \(min-width: 701px\) and \(max-width: 920px\)[\s\S]*?\.upload-archive-actions\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+  const integratedStyles = styles.split(
+    "/* Archivio integrato: tre azioni simmetriche */"
+  )[1];
+
+  assert.ok(integratedStyles);
+  assert.match(integratedStyles, /td\.upload-archive-actions\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(3, 40px\)/);
+  assert.match(integratedStyles, /@container upload-redesign \(max-width: 700px\)[\s\S]*?grid-template-columns:\s*repeat\(3, 44px\)/);
+  assert.match(integratedStyles, /\.upload-archive-action-placeholder\s*\{[^}]*visibility:\s*hidden/);
   assert.match(styles, /@container upload-redesign \(max-width: 380px\)[\s\S]*?\.upload-archive-filters\s*\{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
 });

@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "../components/useDelayedLoading";
 import { useState } from "react";
 import { CashClosureReviewCard } from "./UploadPage.jsx";
 
@@ -16,6 +17,10 @@ export default function CashClosureReviewPage({
   handleReprocessCashClosure,
 }) {
   const [filter, setFilter] = useState("month");
+  const showClosureLoading = useDelayedLoading(
+    cashClosureLoading && cashClosureReviews.length === 0,
+    month
+  );
   const [pagination, setPagination] = useState({
     month,
     filter: "month",
@@ -87,7 +92,7 @@ export default function CashClosureReviewPage({
   }
 
   return (
-    <main className="main-content cash-closure-review-page">
+    <main className="main cash-closure-review-page">
       <section className="upload-section">
         <div className="upload-history-card">
           <h2>Chiusure da verificare</h2>
@@ -130,7 +135,7 @@ export default function CashClosureReviewPage({
             </div>
           )}
 
-          {cashClosureLoading && cashClosureReviews.length === 0 && (
+          {showClosureLoading && (
             <p role="status">Caricamento delle chiusure...</p>
           )}
 

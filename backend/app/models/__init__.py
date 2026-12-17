@@ -10,6 +10,7 @@ from app.models.transaction import Transaction
 from app.models.document import Document
 from app.models.daily_cash_closure import DailyCashClosure
 from app.models.cash_closure_intake import CashClosureIntake
+from app.models.bank_import_draft import BankImportDraft, BankImportDraftRow
 from app.models.bar import Bar
 from app.models.user import User
 from app.models.user_bar_membership import MembershipRole, UserBarMembership
@@ -33,6 +34,8 @@ __all__ = [
         "Document",
         "DailyCashClosure",
         "CashClosureIntake",
+        "BankImportDraft",
+        "BankImportDraftRow",
         "Bar",
         "User",
         "MembershipRole",

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from "react";
 import { protectedUploadPath } from "./apiClient";
+import { fetchProtectedBlob } from "./protectedFiles.js";
 
 export const ApiContext = createContext(null);
 
@@ -40,17 +41,10 @@ export function useProtectedFiles(rawUrls) {
       try {
         const urls = await Promise.all(
           key.split(",").map(async (raw) => {
-            const response = await api.fetch(
+            const blob = await fetchProtectedBlob(
+              api,
               protectedUploadPath(raw.trim())
             );
-
-            if (!response.ok) {
-              throw new Error(
-                `Documento non disponibile (${response.status})`
-              );
-            }
-
-            const blob = await response.blob();
 
             const safeType = [
               "image/jpeg",

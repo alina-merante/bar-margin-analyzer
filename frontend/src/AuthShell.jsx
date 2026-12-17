@@ -1,3 +1,5 @@
+import { useDelayedLoading } from "./components/useDelayedLoading";
+import { releasePdfWorker } from "./pdfEngine";
 import { useCallback, useEffect, useRef, useState } from "react";
 import App from "./App";
 import { ApiContext } from "./ApiContext";
@@ -108,7 +110,10 @@ export default function AuthShell() {
   const initialRestore = useRef(null);
 
   const closeContext = useCallback(() => {
-    clientRef.current?.close();
+    if (clientRef.current) {
+      releasePdfWorker(clientRef.current);
+      clientRef.current.close();
+    }
     clientRef.current = null;
     setClient(null);
     setBar(null);
@@ -376,7 +381,13 @@ export default function AuthShell() {
     }
   }
 
-  if (loading) return <main className="auth-page">Caricamento sessione...</main>;
+  const showSessionLoading = useDelayedLoading(loading);
+
+  if (loading) return (
+    <main className="auth-page" aria-busy="true">
+      {showSessionLoading && <span role="status">Caricamento sessione...</span>}
+    </main>
+  );
   if (!user) {
     return (
       <main className="auth-page">

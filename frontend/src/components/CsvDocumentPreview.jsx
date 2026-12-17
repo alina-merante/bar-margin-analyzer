@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "./useDelayedLoading";
 import { useEffect, useState } from "react";
 import Papa from "papaparse";
 import { useTenantApi } from "../ApiContext";
@@ -131,6 +132,10 @@ export default function CsvDocumentPreview({
   const current =
     result?.fileUrl === fileUrl ? result : null;
 
+  const showCsvLoading = useDelayedLoading(
+    !current, api, fileUrl
+  );
+
   useEffect(() => {
     if (current) {
       onReady?.();
@@ -166,7 +171,7 @@ export default function CsvDocumentPreview({
         <strong>{filename}</strong>
       </div>
 
-      {!current && <p role="status">Caricamento...</p>}
+      {showCsvLoading && <p role="status">Caricamento...</p>}
 
       {current?.error && (
         <p role="alert">{current.error}</p>
