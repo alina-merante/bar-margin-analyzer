@@ -11400,31 +11400,48 @@ td.upload-archive-actions {
     }
 }
 
-/* Fotocamera condivisa */
+/* Fotocamera condivisa: layout stabile */
 
-.camera-capture-dialog {
+.dashboard-shell .camera-capture-dialog {
+    --camera-padding: 18px;
+    --camera-stage-height: min(460px, 55svh, calc(90svh - 118px - 2 * var(--camera-padding)));
+
+    position: fixed;
+    inset: 0;
+    margin: auto;
     width: min(680px, calc(100vw - 32px));
-    max-height: 90dvh;
-    padding: 18px;
+    max-width: calc(100vw - 32px);
+    height: calc(var(--camera-stage-height) + 118px + 2 * var(--camera-padding));
+    max-height: calc(var(--camera-available-height, 100svh) - 32px);
+    transition: none;
+    animation: none;
+    padding: var(--camera-padding);
     box-sizing: border-box;
     border: 1px solid #e5d4bf;
     border-radius: 12px;
     background: #fffdf9;
     color: #513421;
-    overflow: auto;
-    margin: auto;
+    overflow: hidden;
+}
+
+.dashboard-shell .camera-capture-dialog[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 40px minmax(0, 1fr) 44px;
+    gap: 16px;
 }
 
 .camera-capture-dialog::backdrop {
     background: rgba(25, 16, 10, 0.65);
 }
 
-.camera-capture-header {
+.dashboard-shell .camera-capture-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 16px;
+    margin: 0;
+    min-width: 0;
 }
 
 .camera-capture-header h3 {
@@ -11432,10 +11449,13 @@ td.upload-archive-actions {
     font-size: 18px;
 }
 
-.camera-capture-header .cash-document-close {
+.dashboard-shell .camera-capture-header .cash-document-close {
     position: static;
+    flex: 0 0 40px;
     width: 40px;
     height: 40px;
+    padding: 0;
+    margin: 0;
     border: 1px solid #b34a42;
     border-radius: 8px;
     background: #fff;
@@ -11443,51 +11463,74 @@ td.upload-archive-actions {
     font-size: 24px;
 }
 
-.camera-capture-dialog video,
-.camera-capture-dialog img {
-    display: block;
+.dashboard-shell .camera-capture-viewport {
+    display: grid;
+    place-items: center;
     width: 100%;
-    max-height: 60dvh;
-    object-fit: contain;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: transparent;
+}
+
+.dashboard-shell .camera-capture-stage {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
     border-radius: 8px;
     background: #211408;
+    max-width: 100%;
+    max-height: 100%;
+    transition: none;
+    animation: none;
 }
 
-.camera-capture-actions {
-    display: flex;
-    justify-content: center;
-    gap: 12px;
-    margin-top: 16px;
-}
-
-.camera-capture-actions button {
-    flex: 1;
-    min-height: 44px;
-}
-
-@media (max-width: 600px) {
-    .camera-capture-dialog {
-        padding: 12px;
-    }
-
-    .camera-capture-dialog video,
-    .camera-capture-dialog img {
-        max-height: 55dvh;
-    }
-}
-
-/* Fotocamera: dimensioni stabili durante l'apertura */
-
-.camera-capture-placeholder,
-.camera-capture-dialog video,
-.camera-capture-dialog img {
+.dashboard-shell .camera-capture-stage video,
+.dashboard-shell .camera-capture-stage img {
+    position: absolute;
+    inset: 0;
+    display: block;
     width: 100%;
-    height: min(460px, 55dvh);
+    height: 100%;
+    max-height: none;
+    object-fit: contain;
+    margin: 0;
+}
+
+.dashboard-shell .camera-capture-stage video {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    max-width: 100%;
+    max-height: 100%;
+    padding: 0;
+    border: 0;
     box-sizing: border-box;
-    border-radius: 8px;
+    transition: none;
+    animation: none;
+}
+
+.camera-capture-stage .camera-video-starting {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.camera-capture-stage .camera-video-ready {
+    visibility: visible;
+    opacity: 1;
 }
 
 .camera-capture-placeholder {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -11496,18 +11539,82 @@ td.upload-archive-actions {
     font-size: 14px;
 }
 
-.camera-capture-actions {
+.camera-capture-stage > [role="alert"] {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: 16px;
+    text-align: center;
+    color: #fffdf9;
+    overflow: auto;
+}
+
+.dashboard-shell .camera-capture-actions {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    gap: 12px;
+    height: 44px;
     min-height: 44px;
+    margin: 0;
+}
+
+.dashboard-shell .camera-capture-dialog .camera-capture-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    height: 44px;
+    min-height: 44px;
+    padding: 4px 8px;
+    box-sizing: border-box;
+    margin: 0;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.dashboard-shell .camera-capture-actions .upload-button-primary {
+    background: #e8a85a;
+    color: #513421;
+    border: 1px solid #e8a85a;
 }
 
 @media (max-width: 600px) {
-    .camera-capture-placeholder,
-    .camera-capture-dialog video,
-    .camera-capture-dialog img {
-        height: min(420px, 50dvh);
+    .dashboard-shell .camera-capture-dialog {
+        --camera-padding: 12px;
+        --camera-stage-height: min(420px, 50svh, calc(90svh - 118px - 2 * var(--camera-padding)));
     }
 }
 
+/* Fotocamera: sfruttamento dello spazio verticale */
+@media (orientation: portrait) {
+    .dashboard-shell .camera-capture-dialog {
+        --camera-stage-height: min(
+            780px,
+            calc(100svh - 32px - 118px - 2 * var(--camera-padding))
+        );
+
+        max-height: calc(var(--camera-available-height, 100svh) - 32px);
+    }
+}
+
+/* Fotocamera: mostra soltanto il layout definitivo */
+.dashboard-shell .camera-capture-dialog.camera-capture-initializing {
+    opacity: 0;
+    transition: none;
+    animation: none;
+}
+
+.camera-capture-dialog.camera-capture-initializing::backdrop {
+    background: transparent;
+}
 
 /* Caricamenti: allineamento notifiche e focus */
 

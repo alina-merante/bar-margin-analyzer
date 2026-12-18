@@ -12,24 +12,48 @@ export default function CameraCapture({
   const dialogRef = useRef(null);
   const streamRef = useRef(null);
   const requestRef = useRef(0);
+  const openingRef = useRef(false);
 
   const [stream, setStream] = useState(null);
   const [photo, setPhoto] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [ready, setReady] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [retryPreview, setRetryPreview] = useState(null);
+
+  const cameraPending =
+    !error && (loading || Boolean(stream && !ready && !photo));
 
   const showLoading = useDelayedLoading(
-    !error && (loading || Boolean(stream && !ready && !photo))
+    cameraPending,
+    null,
+    requestRef.current
   );
 
   useEffect(() => {
-    if (showLoading && dialogRef.current && !dialogRef.current.open) {
-      dialogRef.current.showModal();
-    }
-  }, [showLoading]);
+    if (!loading && !(stream && !ready && !photo)) return;
+
+    const requestId = requestRef.current;
+    const timer = setTimeout(() => {
+      if (requestId !== requestRef.current) return;
+
+      requestRef.current += 1;
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+
+      setStream(null);
+      setLoading(false);
+      setReady(false);
+      openingRef.current = false;
+      setError("La fotocamera non si è avviata. Riprova o seleziona un'immagine.");
+    }, 15000);
+
+    return () => clearTimeout(timer);
+  }, [loading, stream, ready, photo]);
 
   function stopCamera() {
+    openingRef.current = false;
     requestRef.current += 1;
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
@@ -42,14 +66,214 @@ export default function CameraCapture({
     };
   }, []);
 
-  useEffect(() => {
-    if (videoRef.current && stream && !photo) {
-      videoRef.current.srcObject = stream;
+  function fitMedia(media, sourceWidth, sourceHeight) {
+    const stage = media.parentElement;
+
+    if (!stage || !sourceWidth || !sourceHeight) {
+      return false;
     }
+
+    const dialog = dialogRef.current;
+    if (!dialog) return false;
+
+    const padding = parseFloat(getComputedStyle(dialog).paddingLeft);
+    const viewportWidth = document.documentElement.clientWidth;
+    const viewportHeight = window.visualViewport?.height
+      ?? window.innerHeight;
+
+    const width = Math.min(680, viewportWidth - 32)
+      - 2 * padding - 2;
+
+    const height = viewportHeight - 32
+      - 118 - 2 * padding;
+
+    if (width <= 0 || height <= 0) return false;
+
+    if (!width || !height) return false;
+
+    const scale = Math.min(
+      width / sourceWidth,
+      height / sourceHeight
+    );
+
+    const fittedWidth = sourceWidth * scale;
+    const fittedHeight = sourceHeight * scale;
+
+    dialog.style.setProperty(
+      "--camera-available-height",
+      `${viewportHeight}px`
+    );
+
+    dialog.style.width = `${fittedWidth + 2 * padding + 2}px`;
+    dialog.style.height = `${fittedHeight + 118 + 2 * padding}px`;
+
+    stage.style.width = "100%";
+    stage.style.height = "100%";
+
+    media.style.width = "100%";
+    media.style.height = "100%";
+
+    return true;
+  }
+
+  useEffect(() => {
+    if (!photo) return;
+
+    const image = dialogRef.current?.querySelector(
+      'img[alt="Anteprima foto acquisita"]'
+    );
+
+    if (!image) return;
+
+    function fitPhoto() {
+      fitMedia(image, image.naturalWidth, image.naturalHeight);
+    }
+
+    image.addEventListener("load", fitPhoto);
+    window.addEventListener("resize", fitPhoto);
+    window.visualViewport?.addEventListener("resize", fitPhoto);
+
+    fitPhoto();
+
+    return () => {
+      image.removeEventListener("load", fitPhoto);
+      window.removeEventListener("resize", fitPhoto);
+      window.visualViewport?.removeEventListener("resize", fitPhoto);
+    };
+  }, [photo]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !stream || photo) return;
+
+    const requestId = requestRef.current;
+    let active = true;
+    let animationId = null;
+    let previousSize = "";
+    let stableFrames = 0;
+
+    function fitVideo() {
+      return fitMedia(video, video.videoWidth, video.videoHeight);
+    }
+
+    window.addEventListener("resize", fitVideo);
+    window.visualViewport?.addEventListener("resize", fitVideo);
+    function handleVideoResize() {
+      if (stableFrames >= 3) fitVideo();
+    }
+
+    video.addEventListener("resize", handleVideoResize);
+
+    function scheduleFrame() {
+      if (!active) return;
+
+      animationId = requestAnimationFrame(revealVideo);
+    }
+
+    function revealVideo() {
+      if (
+        !active ||
+        requestId !== requestRef.current ||
+        streamRef.current !== stream ||
+        video.srcObject !== stream ||
+        !dialogRef.current?.open
+      ) return;
+
+      if (
+        video.readyState < 2 ||
+        !video.videoWidth ||
+        !video.videoHeight
+      ) {
+        previousSize = "";
+        stableFrames = 0;
+        scheduleFrame();
+        return;
+      }
+
+      const size = `${video.videoWidth}x${video.videoHeight}`;
+
+      stableFrames = size === previousSize
+        ? stableFrames + 1
+        : 1;
+
+      previousSize = size;
+
+      if (stableFrames < 3) {
+        scheduleFrame();
+        return;
+      }
+
+      if (!fitVideo()) {
+        scheduleFrame();
+        return;
+      }
+
+      animationId = requestAnimationFrame(() => {
+        if (
+          !active ||
+          requestId !== requestRef.current ||
+          !dialogRef.current?.open
+        ) return;
+
+        openingRef.current = false;
+        setReady(true);
+        setRetryPreview(null);
+      });
+    }
+
+    video.srcObject = stream;
+
+    video.play().then(() => {
+      if (!active || requestId !== requestRef.current) return;
+
+      scheduleFrame();
+    }).catch(() => {
+      // Il timeout gestisce eventuali errori di avvio.
+    });
+
+    return () => {
+      active = false;
+
+      window.removeEventListener("resize", fitVideo);
+      window.visualViewport?.removeEventListener("resize", fitVideo);
+      video.removeEventListener("resize", handleVideoResize);
+
+      if (animationId !== null) {
+        cancelAnimationFrame(animationId);
+      }
+
+      if (video.srcObject === stream) {
+        video.pause();
+        video.srcObject = null;
+      }
+    };
   }, [stream, photo]);
 
   async function startCamera() {
+    if (openingRef.current || loading || (stream && !ready)) return;
+
+    setRetrying(Boolean(dialogRef.current?.open));
+    setRetryPreview(photo);
+
     stopCamera();
+    openingRef.current = true;
+
+    if (dialogRef.current && !dialogRef.current.open) {
+      const stage = dialogRef.current.querySelector(
+        ".camera-capture-stage"
+      );
+
+      if (stage) {
+        stage.style.removeProperty("width");
+        stage.style.removeProperty("height");
+      }
+
+      dialogRef.current.style.removeProperty("width");
+      dialogRef.current.style.removeProperty("height");
+      dialogRef.current.style.removeProperty("--camera-available-height");
+      dialogRef.current.classList.add("camera-capture-initializing");
+      dialogRef.current.showModal();
+    }
 
     const requestId = requestRef.current;
 
@@ -70,7 +294,6 @@ export default function CameraCapture({
           video: {
             facingMode: { ideal: "environment" },
             width: { ideal: 1920 },
-            height: { ideal: 1080 },
           },
         });
 
@@ -84,6 +307,7 @@ export default function CameraCapture({
 
     } catch (err) {
       if (requestId !== requestRef.current) return;
+      openingRef.current = false;
 
       if (dialogRef.current && !dialogRef.current.open) {
         dialogRef.current.showModal();
@@ -102,6 +326,8 @@ export default function CameraCapture({
   }
 
   function closeCamera() {
+    setRetrying(false);
+    setRetryPreview(null);
     stopCamera();
     setStream(null);
     setPhoto(null);
@@ -167,7 +393,7 @@ export default function CameraCapture({
 
       <dialog
         ref={dialogRef}
-        className="camera-capture-dialog"
+        className={`camera-capture-dialog${cameraPending && !retrying ? " camera-capture-initializing" : ""}`}
         aria-label={label || "Acquisizione foto"}
         onClose={closeCamera}
       >
@@ -184,37 +410,42 @@ export default function CameraCapture({
           </button>
         </header>
 
-        {(loading || (stream && !ready && !photo)) && (
-          <div className="camera-capture-placeholder" aria-busy="true">
-            {showLoading && (
-              <span role="status">Apertura fotocamera...</span>
-            )}
-          </div>
-        )}
+        <div className="camera-capture-viewport">
+        <div className="camera-capture-stage">
+          {cameraPending && !retryPreview && (
+            <div className="camera-capture-placeholder" aria-busy="true">
+              {showLoading && (
+                <span role="status" className="camera-loading-status">
+                  Apertura fotocamera...
+                </span>
+              )}
+            </div>
+          )}
 
-        {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{error}</p>}
 
-        {stream && !photo && (
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            muted
-            onLoadedData={() => {
-              setReady(true);
-              if (dialogRef.current && !dialogRef.current.open) {
-                dialogRef.current.showModal();
-              }
-            }}
-          />
-        )}
+          {stream && !photo && (
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className={ready ? "camera-video-ready" : "camera-video-starting"}
+            />
+          )}
 
-        {photo && (
-          <img src={photo} alt="Anteprima foto acquisita" />
-        )}
+          {(photo || (cameraPending && retryPreview)) && (
+            <img
+              src={photo || retryPreview}
+              alt="Anteprima foto acquisita"
+            />
+          )}
+        </div>
+
+        </div>
 
         <div className="camera-capture-actions">
-          {stream && !photo && (
+          {!photo && !error && (stream || retrying) && (
             <button
               type="button"
               className="upload-button-primary"

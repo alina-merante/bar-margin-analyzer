@@ -130,6 +130,7 @@ export default function AuthShell() {
   }, [closeContext]);
 
   const openContext = useCallback((selected) => {
+    closeContext();
     if (!selected) return;
     const next = createTenantClient(selected.id, () => csrf.current, (status, detail) => {
       if (clientRef.current !== next) return;
@@ -169,14 +170,28 @@ export default function AuthShell() {
 
   useEffect(() => {
     let active = true;
-    if (!initialRestore.current) initialRestore.current = restoreSession();
-    initialRestore.current.then(
+    if (!initialRestore.current) {
+      initialRestore.current = restoreSession();
+    }
+
+    const pendingRestore = initialRestore.current;
+
+    pendingRestore.then(
       (data) => { if (active) applySession(data); },
       (err) => {
         if (active && err.status !== 401) setError(`Impossibile ripristinare la sessione: ${authErrorMessage(err)}`);
       }
-    ).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    ).finally(() => {
+      if (initialRestore.current === pendingRestore) {
+        initialRestore.current = null;
+      }
+
+      if (active) setLoading(false);
+    });
+
+    return () => {
+      active = false;
+    };
   }, [applySession]);
 
   async function restore() {

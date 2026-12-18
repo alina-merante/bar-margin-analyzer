@@ -197,5 +197,5 @@ test("mobile archive hides redundant labels and archive actions use three fixed 
   assert.match(integratedStyles, /td\.upload-archive-actions\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(3, 40px\)/);
   assert.match(integratedStyles, /@container upload-redesign \(max-width: 700px\)[\s\S]*?grid-template-columns:\s*repeat\(3, 44px\)/);
   assert.match(integratedStyles, /\.upload-archive-action-placeholder\s*\{[^}]*visibility:\s*hidden/);
-  assert.match(styles, /@container upload-redesign \(max-width: 380px\)[\s\S]*?\.upload-archive-filters\s*\{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /@container upload-redesign \(max-width: 380px\)\s*\{\s*\.upload-redesign \.upload-archive-filters\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\)/);
 });

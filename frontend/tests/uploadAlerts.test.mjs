@@ -314,13 +314,40 @@ test("review displays translated warnings rather than OCR codes", () => {
 
 test("failed or pending review loading does not falsely report an empty list", () => {
   const loading = renderCashClosureReviewPage({ cashClosureLoading: true });
-  assert.match(loading, /Caricamento delle chiusure/);
+  assert.doesNotMatch(loading, /Caricamento delle chiusure/);
   assert.doesNotMatch(loading, /Nessuna chiusura in attesa/);
   const failed = renderCashClosureReviewPage({ cashClosureLoadError: "Impossibile aggiornare le chiusure." });
   assert.match(failed, /Impossibile aggiornare le chiusure/);
   assert.match(failed, /Riprova/);
   assert.doesNotMatch(failed, /Nessuna chiusura in attesa/);
 });
+
+function withoutPdfWarmup(source) {
+  const warmup = `  useEffect(() => {
+    if (!api || !hasPreviewablePdf) return;
+
+    const warmUp = () => {
+      preparePdfWorker(api).catch(() => {});
+    };
+
+    if (
+      typeof window.requestIdleCallback === "function" &&
+      typeof window.cancelIdleCallback === "function"
+    ) {
+      const id = window.requestIdleCallback(warmUp, {
+        timeout: 1500
+      });
+
+      return () => window.cancelIdleCallback(id);
+    }
+
+    const timer = window.setTimeout(warmUp, 250);
+    return () => window.clearTimeout(timer);
+  }, [api, hasPreviewablePdf]);`;
+
+  assert.equal(source.split(warmup).length, 2);
+  return source.replace(warmup, "");
+}
 
 test("upload error handling is not cleared by generic clicks or timers", async () => {
   const [uploadPage, app, banner] = await Promise.all(
@@ -332,7 +359,7 @@ test("upload error handling is not cleared by generic clicks or timers", async (
   assert.doesNotMatch(uploadPage, /clearLocalUploadErrors/);
   assert.doesNotMatch(uploadPage, /<main[^>]*onClick/);
   assert.match(uploadPage, /<main className="main upload-page upload-redesign">/);
-  for (const source of [uploadPage, banner]) {
+  for (const source of [withoutPdfWarmup(uploadPage), banner]) {
     assert.doesNotMatch(source, /setTimeout|setInterval/);
   }
   assert.doesNotMatch(app, /setTimeout/);
@@ -408,7 +435,7 @@ test("OCR warnings are closed manually, reset on new upload, and use no timers",
   assert.match(app, /kind === "documentWarnings"\) setDocumentUploadWarnings\(\[\]\)/);
   assert.match(app, /Array\.isArray\(result\.warnings\)/);
   assert.match(uploadPage, /dismiss\("documentWarnings"\)/);
-  assert.doesNotMatch(uploadPage, /setTimeout|setInterval/);
+  assert.doesNotMatch(withoutPdfWarmup(uploadPage), /setTimeout|setInterval/);
   assert.doesNotMatch(uploadPage, /<main[^>]*onClick/);
 });
 
