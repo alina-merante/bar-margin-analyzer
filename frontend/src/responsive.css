@@ -11404,15 +11404,17 @@ td.upload-archive-actions {
 
 .dashboard-shell .camera-capture-dialog {
     --camera-padding: 18px;
+    --camera-margin: 16px;
+    --camera-overhead: 118px;
     --camera-stage-height: min(460px, 55svh, calc(90svh - 118px - 2 * var(--camera-padding)));
 
     position: fixed;
     inset: 0;
     margin: auto;
-    width: min(680px, calc(100vw - 32px));
-    max-width: calc(100vw - 32px);
+    width: min(680px, calc(100vw - 2 * var(--camera-margin)));
+    max-width: calc(100vw - 2 * var(--camera-margin));
     height: calc(var(--camera-stage-height) + 118px + 2 * var(--camera-padding));
-    max-height: calc(var(--camera-available-height, 100svh) - 32px);
+    max-height: calc(var(--camera-available-height, 100svh) - 2 * var(--camera-margin));
     transition: none;
     animation: none;
     padding: var(--camera-padding);
@@ -11601,7 +11603,39 @@ td.upload-archive-actions {
             calc(100svh - 32px - 118px - 2 * var(--camera-padding))
         );
 
-        max-height: calc(var(--camera-available-height, 100svh) - 32px);
+        max-height: calc(var(--camera-available-height, 100svh) - 2 * var(--camera-margin));
+    }
+}
+
+
+/* Fotocamera: layout compatto su schermi orizzontali bassi */
+
+@media (orientation: landscape) and (max-height: 500px) {
+    .dashboard-shell .camera-capture-dialog {
+        --camera-padding: 8px;
+        --camera-margin: 8px;
+        --camera-overhead: 98px;
+
+        --camera-stage-height: max(
+            0px,
+            calc(
+                100svh
+                - 2 * var(--camera-margin)
+                - var(--camera-overhead)
+                - 2 * var(--camera-padding)
+            )
+        );
+
+        height: calc(
+            var(--camera-stage-height)
+            + var(--camera-overhead)
+            + 2 * var(--camera-padding)
+        );
+    }
+
+    .dashboard-shell .camera-capture-dialog[open] {
+        grid-template-rows: 40px minmax(0, 1fr) 44px;
+        gap: 6px;
     }
 }
 

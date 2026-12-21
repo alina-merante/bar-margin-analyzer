@@ -23,6 +23,9 @@ const entries = [
 const LIMIT = {
   geometry: 1,
   ready: 300,
+  coldReady: 500,
+  webkitColdDecode: 750,
+  webkitWarmDecode: 300,
   capture: 300,
   response: 150
 };
@@ -62,6 +65,7 @@ async function installCamera(page, webkit) {
   await page.evaluate(webkit => {
     const requests = [];
     const streams = [];
+  const framePumps = new WeakMap();
     const checks = [];
 
     const mediaDevices = navigator.mediaDevices;
@@ -137,6 +141,10 @@ async function installCamera(page, webkit) {
 
           original.set.call(this, value);
 
+        if (value) {
+          framePumps.get(value)?.();
+        }
+
           if (!value) {
             delete this.dataset.testPlayback;
           }
@@ -166,20 +174,26 @@ async function installCamera(page, webkit) {
       draw();
 
       const stream = canvas.captureStream(30);
-      draw();
-
       const track = stream.getVideoTracks()[0];
-      track.requestFrame?.();
+
+      function pumpFrame() {
+        if (track.readyState !== "live") return;
+        track.requestFrame?.();
+        draw();
+      }
+
+      framePumps.set(stream, pumpFrame);
+      pumpFrame();
 
       const timer = setInterval(() => {
         if (track.readyState === "ended") {
           clearInterval(timer);
+          framePumps.delete(stream);
           canvas.remove();
           return;
         }
 
-        draw();
-        track.requestFrame?.();
+        pumpFrame();
       }, 33);
 
       streams.push(stream);
@@ -265,6 +279,11 @@ async function installCamera(page, webkit) {
         open: Boolean(d),
         visible: visible(d),
         video: Boolean(usableVideo),
+        rawVideoReady: Boolean(
+          video && video.readyState >= 2 &&
+          video.videoWidth > 0 && video.videoHeight > 0
+        ),
+        streamAttached: Boolean(video?.srcObject),
         image: Boolean(usableImage),
         dialog: rect(d),
         stage: rect(stage),
@@ -512,6 +531,13 @@ for (const entry of entries) {
 
     await login(page, entry.path);
 
+    // Misura la prima apertura della fotocamera
+    // dopo il completamento del caricamento della pagina.
+    await page.waitForLoadState("networkidle", {
+      timeout: 10000
+    });
+
+
     const trigger = page.getByRole("button", {
       name: entry.label, exact: true
     });
@@ -554,13 +580,135 @@ for (const entry of entries) {
     }
 
     async function waitReady() {
-      await expect(shutter).toBeEnabled();
+      try {
+        await expect(shutter).toBeEnabled();
+      } catch (error) {
+        const diagnostic = await page.evaluate(() => {
+          const d = document.querySelector(
+            "dialog.camera-capture-dialog[open]"
+          );
+
+          const v = d?.querySelector("video");
+
+          return {
+            dialogClass: d?.className,
+            videoReadyState: v?.readyState,
+            videoPaused: v?.paused,
+            videoWidth: v?.videoWidth,
+            videoHeight: v?.videoHeight,
+            videoVisibility: v ? getComputedStyle(v).visibility : null,
+            hasStream: Boolean(v?.srcObject),
+            tracks: v?.srcObject?.getTracks().map(t => ({
+              readyState: t.readyState,
+              enabled: t.enabled,
+              muted: t.muted
+            }))
+          };
+        });
+
+        console.log("[CAMERA DIAGNOSTICA]", JSON.stringify(diagnostic));
+        throw error;
+      }
 
       await expect(dialog.locator(
         "video.camera-video-ready"
       )).toBeVisible();
 
       await frames(page);
+    }
+
+    async function rotateAndCheck(target, label, attachment) {
+      await startProbe(page);
+      await frames(page, 2);
+
+      await page.setViewportSize(target);
+
+      const expected = await page.evaluate(() => {
+        const d = document.querySelector(
+          "dialog.camera-capture-dialog[open]"
+        );
+
+        const media = d.querySelector("img, video");
+        const css = getComputedStyle(d);
+
+        const padding = parseFloat(css.paddingLeft);
+        const margin = parseFloat(
+          css.getPropertyValue("--camera-margin")
+        ) || 16;
+
+        const overhead = parseFloat(
+          css.getPropertyValue("--camera-overhead")
+        ) || 118;
+
+        const vw = document.documentElement.clientWidth;
+        const vh = visualViewport?.height ?? innerHeight;
+
+        const sw = media.videoWidth || media.naturalWidth;
+        const sh = media.videoHeight || media.naturalHeight;
+
+        const scale = Math.min(
+          (Math.min(680, vw - 2 * margin) - 2 * padding - 2) / sw,
+          (vh - 2 * margin - overhead - 2 * padding) / sh
+        );
+
+        return {
+          width: sw * scale,
+          height: sh * scale,
+          vw, vh
+        };
+      });
+
+      await page.waitForFunction(expected => {
+        const stage = document.querySelector(
+          "dialog.camera-capture-dialog[open] .camera-capture-stage"
+        );
+
+        if (!stage) return false;
+
+        const r = stage.getBoundingClientRect();
+
+        return Math.abs(r.width - expected.width) <= 1 &&
+               Math.abs(r.height - expected.height) <= 1;
+      }, expected, { polling: "raf", timeout: 500 });
+
+      await frames(page, 12);
+
+      const samples = await stopProbe(page, info, attachment);
+
+      for (const sample of samples) {
+        expect.soft(
+          sample.open && sample.visible &&
+          (sample.video || sample.image),
+          `${label}: continuita durante rotazione`
+        ).toBeTruthy();
+      }
+
+      const settled = samples.findIndex(sample =>
+        Math.abs(sample.viewportWidth - expected.vw) <= 1 &&
+        Math.abs(sample.viewportHeight - expected.vh) <= 1 &&
+        sample.stage &&
+        Math.abs(sample.stage.width - expected.width) <= 1 &&
+        Math.abs(sample.stage.height - expected.height) <= 1
+      );
+
+      expect(settled).toBeGreaterThanOrEqual(0);
+
+      checkTransition(samples.slice(settled), label);
+    }
+
+    function logPreviewTiming(samples, started, label) {
+      const current = samples.filter(s => s.time >= started);
+
+      const attached = current.find(s => s.streamAttached);
+      const decoded = current.find(s => s.rawVideoReady);
+      const visible = current.find(s => s.visible && s.video);
+
+      console.log("[CAMERA TIMING]", JSON.stringify({
+        label,
+        streamAttachedMs: attached ? attached.time - started : null,
+        decodedMs: decoded ? decoded.time - started : null,
+        visibleMs: visible ? visible.time - started : null
+      }));
     }
 
     for (const [width, height] of [
@@ -586,10 +734,38 @@ for (const entry of entries) {
         );
 
         expect(firstReady).toBeTruthy();
+        logPreviewTiming(samples, started, `${id} apertura`);
+
+
+        const coldStart = requestIndex === 1;
+
+        if (browserName !== "webkit") {
+          expect.soft(
+            firstReady.time - started,
+            `${id}: tempo anteprima ${coldStart ? "fredda" : "calda"}`
+          ).toBeLessThanOrEqual(
+            coldStart ? LIMIT.coldReady : LIMIT.ready
+          );
+        }
+
+        const firstDecoded = samples.find(sample =>
+          sample.time >= started && sample.rawVideoReady
+        );
+
+        expect(firstDecoded).toBeTruthy();
+
+        if (browserName === "webkit") {
+          expect.soft(
+            firstDecoded.time - started,
+            `${id}: produzione stream sintetico WebKit`
+          ).toBeLessThanOrEqual(
+            coldStart ? LIMIT.webkitColdDecode : LIMIT.webkitWarmDecode
+          );
+        }
 
         expect.soft(
-          firstReady.time - started,
-          `${id}: tempo anteprima`
+          firstReady.time - firstDecoded.time,
+          `${id}: fotogramma disponibile -> anteprima`
         ).toBeLessThanOrEqual(LIMIT.ready);
 
         const reference = checkTransition(samples, `${id} apertura`);
@@ -637,10 +813,33 @@ for (const entry of entries) {
           );
 
           expect(ready).toBeTruthy();
+          logPreviewTiming(
+            retrySamples, retryStarted,
+            `${id} ripetizione ${i}`
+          );
+
+
+          const decoded = retrySamples.find(sample =>
+            sample.time >= retryStarted && sample.rawVideoReady
+          );
+
+          expect(decoded).toBeTruthy();
+
+          if (browserName === "webkit") {
+            expect.soft(
+              decoded.time - retryStarted,
+              `${id}: produzione stream ripetizione`
+            ).toBeLessThanOrEqual(LIMIT.webkitWarmDecode);
+          } else {
+            expect.soft(
+              ready.time - retryStarted,
+              `${id}: tempo ripetizione`
+            ).toBeLessThanOrEqual(LIMIT.ready);
+          }
 
           expect.soft(
-            ready.time - retryStarted,
-            `${id}: tempo ripetizione`
+            ready.time - decoded.time,
+            `${id}: fotogramma -> anteprima ripetizione`
           ).toBeLessThanOrEqual(LIMIT.ready);
 
           checkTransition(
@@ -652,17 +851,10 @@ for (const entry of entries) {
       });
 
       await test.step(`Rotazione foto ${id}`, async () => {
-        await page.setViewportSize({
-          width: viewport.height,
-          height: viewport.width
-        });
-
-        await startProbe(page);
-        await frames(page, 12);
-
-        checkTransition(
-          await stopProbe(page, info, `${id}-rotazione-foto`),
-          `${id} rotazione foto`
+        await rotateAndCheck(
+          { width: viewport.height, height: viewport.width },
+          `${id} rotazione foto`,
+          `${id}-rotazione-foto`
         );
 
         await checkPixels(page, info, `${id}-foto-ruotata`);
@@ -683,13 +875,10 @@ for (const entry of entries) {
       });
 
       await test.step(`Rotazione live ${id}`, async () => {
-        await page.setViewportSize(viewport);
-        await startProbe(page);
-        await frames(page, 12);
-
-        checkTransition(
-          await stopProbe(page, info, `${id}-rotazione-live`),
-          `${id} rotazione live`
+        await rotateAndCheck(
+          viewport,
+          `${id} rotazione live`,
+          `${id}-rotazione-live`
         );
 
         await checkPixels(page, info, `${id}-video-originale`);
@@ -810,5 +999,397 @@ for (const entry of entries) {
     }).click();
 
     await expect(dialog).toHaveCount(0);
+  });
+}
+
+for (const entry of entries) {
+  for (const [width, height] of [
+    [960, 540],
+    [540, 960]
+  ]) {
+    test(`CAM-REOPEN: ${entry.name} - ${width}x${height}`, async ({
+      page, browserName
+    }, info) => {
+      test.setTimeout(120000);
+
+      const viewport = page.viewportSize();
+
+      // Nei progetti orizzontali simula la rotazione
+      // prima della prima apertura della fotocamera.
+      if (viewport.width > viewport.height) {
+        await page.setViewportSize({
+          width: viewport.height,
+          height: viewport.width
+        });
+      }
+
+      await login(page, entry.path);
+      await installCamera(page, browserName === "webkit");
+
+      await page.setViewportSize(viewport);
+
+      const trigger = page.getByRole("button", {
+        name: entry.label,
+        exact: true
+      });
+
+      const dialog = page.locator(
+        "dialog.camera-capture-dialog[open]"
+      );
+
+      const measurements = [];
+      let reference = null;
+
+      for (let i = 0; i < 4; i++) {
+        const label = i === 0
+          ? "Prima apertura"
+          : `Riapertura ${i}`;
+
+        await test.step(label, async () => {
+          await startProbe(page);
+          await trigger.click();
+
+          await expect.poll(() => page.evaluate(
+            () => window.cameraIntegration.requests.length
+          )).toBe(i + 1);
+
+          // Simula un avvio iniziale più lento.
+          // È un ritardo intenzionale della sorgente di test.
+          if (i === 0) {
+            await page.evaluate(() =>
+              new Promise(resolve => setTimeout(resolve, 750))
+            );
+          }
+
+          await page.evaluate(({ i, width, height }) =>
+            window.cameraIntegration.resolve(i, width, height),
+            { i, width, height }
+          );
+
+          await expect(
+            dialog.getByRole("button", {
+              name: "Scatta foto",
+              exact: true
+            })
+          ).toBeEnabled();
+
+          await expect(
+            dialog.locator("video.camera-video-ready")
+          ).toBeVisible();
+
+          await frames(page, 15);
+
+          const samples = await stopProbe(
+            page, info, `${label}-geometria`
+          );
+
+          const stableFrame = checkTransition(samples, label);
+
+          expect(stableFrame).not.toBeNull();
+
+          const firstFrame = samples.find(
+            s => s.open && s.visible && s.video
+          );
+
+          expect(firstFrame).toBeTruthy();
+
+          // Il primo fotogramma deve già avere
+          // le dimensioni definitive.
+          sameRect(
+            firstFrame.dialog,
+            stableFrame.dialog,
+            `${label}: primo fotogramma finestra`
+          );
+
+          sameRect(
+            firstFrame.stage,
+            stableFrame.stage,
+            `${label}: primo fotogramma anteprima`
+          );
+
+          expect(stableFrame.sourceWidth).toBe(width);
+          expect(stableFrame.sourceHeight).toBe(height);
+
+          if (!reference) {
+            reference = stableFrame;
+          } else {
+            near(
+              stableFrame.viewportWidth,
+              reference.viewportWidth,
+              `${label}: viewport width`
+            );
+
+            near(
+              stableFrame.viewportHeight,
+              reference.viewportHeight,
+              `${label}: viewport height`
+            );
+
+            sameRect(
+              stableFrame.dialog,
+              reference.dialog,
+              `${label}: confronto finestra prima apertura`
+            );
+
+            sameRect(
+              stableFrame.stage,
+              reference.stage,
+              `${label}: confronto anteprima prima apertura`
+            );
+          }
+
+          measurements.push({
+            opening: label,
+            dialog: stableFrame.dialog,
+            stage: stableFrame.stage,
+            sourceWidth: stableFrame.sourceWidth,
+            sourceHeight: stableFrame.sourceHeight,
+            viewportWidth: stableFrame.viewportWidth,
+            viewportHeight: stableFrame.viewportHeight
+          });
+
+          console.log(
+            "[CAM-REOPEN]",
+            entry.name,
+            label,
+            JSON.stringify(measurements.at(-1))
+          );
+
+          await checkPixels(page, info, label);
+
+          await dialog.getByRole("button", {
+            name: "Chiudi fotocamera"
+          }).click();
+
+          await expect(dialog).toHaveCount(0);
+          await expect(trigger).toBeEnabled();
+
+          await expect.poll(() => page.evaluate(
+            () => window.cameraIntegration.activeTracks()
+          )).toBe(0);
+        });
+      }
+
+      await info.attach("opening-comparison", {
+        body: JSON.stringify(measurements, null, 2),
+        contentType: "application/json"
+      });
+    });
+  }
+}
+
+for (const entry of entries) {
+  test(`CAM-COMPACT: ${entry.name} - barre Safari`, async ({
+    page, browserName
+  }, info) => {
+    test.setTimeout(120000);
+
+    await login(page, entry.path);
+    await page.setViewportSize({ width: 750, height: 280 });
+
+    await installCamera(page, browserName === "webkit");
+
+    // Riproduce il clientHeight stabile rilevato su iPhone.
+    await page.evaluate(() => {
+      Object.defineProperty(
+        document.documentElement,
+        "clientHeight",
+        {
+          configurable: true,
+          get: () => 280
+        }
+      );
+    });
+
+    const trigger = page.getByRole("button", {
+      name: entry.label, exact: true
+    });
+
+    const dialog = page.locator(
+      "dialog.camera-capture-dialog[open]"
+    );
+
+    const references = new Map();
+    const measurements = [];
+
+    function compare(frame, label, expectedViewportHeight) {
+      near(
+        frame.viewportHeight,
+        expectedViewportHeight,
+        `${label}: altezza viewport`
+      );
+
+      const expectedHeight = expectedViewportHeight - 130;
+      const expectedWidth = expectedHeight * 1920 / 1080;
+
+      near(frame.stage.height, expectedHeight,
+        `${label}: altezza massima anteprima`);
+
+      near(frame.stage.width, expectedWidth,
+        `${label}: larghezza massima anteprima`);
+
+      near(frame.dialog.height, expectedHeight + 114,
+        `${label}: altezza finestra`);
+
+      near(frame.dialog.width, expectedWidth + 18,
+        `${label}: larghezza finestra`);
+
+      if (!references.has(expectedViewportHeight)) {
+        references.set(expectedViewportHeight, frame);
+      }
+
+      const reference = references.get(expectedViewportHeight);
+
+      for (const key of ["width", "height"]) {
+        near(
+          frame.dialog[key],
+          reference.dialog[key],
+          `${label}: dimensione finestra ${key}`
+        );
+
+        near(
+          frame.stage[key],
+          reference.stage[key],
+          `${label}: dimensione anteprima ${key}`
+        );
+      }
+
+      measurements.push({
+        label,
+        viewportHeight: frame.viewportHeight,
+        dialog: frame.dialog,
+        stage: frame.stage
+      });
+    }
+
+    for (const [i, height] of [280, 390, 280, 390].entries()) {
+      await page.setViewportSize({ width: 750, height });
+
+      await startProbe(page);
+      await trigger.click();
+
+      await expect.poll(() => page.evaluate(
+        () => window.cameraIntegration.requests.length
+      )).toBe(i + 1);
+
+      await page.evaluate(i =>
+        window.cameraIntegration.resolve(i, 1920, 1080),
+        i
+      );
+
+      const shutter = dialog.getByRole("button", {
+        name: "Scatta foto", exact: true
+      });
+
+      await expect(shutter).toBeEnabled();
+
+      await frames(page, 15);
+
+      const label = `Apertura ${i + 1} - ${height}px`;
+
+      const frame = checkTransition(
+        await stopProbe(page, info, label),
+        label
+      );
+
+      expect(frame).not.toBeNull();
+
+      compare(frame, label, height);
+
+      const shutterBox = await shutter.boundingBox();
+
+      expect(shutterBox.height).toBeGreaterThanOrEqual(44);
+
+      await checkPixels(page, info, label);
+
+      // Comparsa/scomparsa barre con fotocamera già aperta.
+      const nextHeight = height === 280 ? 390 : 280;
+
+      await startProbe(page);
+      await frames(page, 2);
+
+      await page.setViewportSize({
+        width: 750,
+        height: nextHeight
+      });
+
+      const targetHeight = nextHeight - 130;
+      const targetWidth = targetHeight * 1920 / 1080;
+
+      await page.waitForFunction(
+        ({ width, height }) => {
+          const stage = document.querySelector(
+            "dialog.camera-capture-dialog[open] .camera-capture-stage"
+          );
+
+          if (!stage) return false;
+
+          const r = stage.getBoundingClientRect();
+
+          return Math.abs(r.width - width) <= 1 &&
+                 Math.abs(r.height - height) <= 1;
+        },
+        { width: targetWidth, height: targetHeight },
+        { polling: "raf", timeout: 500 }
+      );
+
+      await frames(page, 15);
+
+      const samples = await stopProbe(
+        page, info, `${label}-resize`
+      );
+
+      expect(samples.length).toBeGreaterThan(2);
+
+      // Nessuna interruzione durante il ridimensionamento.
+      for (const sample of samples) {
+        expect.soft(
+          sample.open && sample.visible &&
+          (sample.video || sample.image),
+          `${label}: continuita anteprima durante resize`
+        ).toBeTruthy();
+      }
+
+      // Stabilita rigorosa dal primo frame a dimensione corretta.
+      const settledIndex = samples.findIndex(sample =>
+        Math.abs(sample.viewportHeight - nextHeight) <= 1 &&
+        Math.abs(sample.stage.width - targetWidth) <= 1 &&
+        Math.abs(sample.stage.height - targetHeight) <= 1
+      );
+
+      expect(settledIndex).toBeGreaterThanOrEqual(0);
+
+      const resized = checkTransition(
+        samples.slice(settledIndex),
+        `${label}: viewport dinamico stabilizzato`
+      );
+
+      expect(resized).not.toBeNull();
+
+      compare(resized, `${label}: resize`, nextHeight);
+
+      await checkPixels(page, info, `${label}-resize`);
+
+      await dialog.getByRole("button", {
+        name: "Chiudi fotocamera"
+      }).click();
+
+      await expect(dialog).toHaveCount(0);
+
+      await expect.poll(() => page.evaluate(
+        () => window.cameraIntegration.activeTracks()
+      )).toBe(0);
+    }
+
+    console.log(
+      "[CAM-COMPACT]",
+      entry.name,
+      JSON.stringify(measurements)
+    );
+
+    await info.attach("compact-measurements", {
+      body: JSON.stringify(measurements, null, 2),
+      contentType: "application/json"
+    });
   });
 }

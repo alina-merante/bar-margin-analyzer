@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDelayedLoading } from "./useDelayedLoading";
 
 export default function CameraCapture({
@@ -13,9 +13,11 @@ export default function CameraCapture({
   const streamRef = useRef(null);
   const requestRef = useRef(0);
   const openingRef = useRef(false);
+  const captureRef = useRef(null);
 
   const [stream, setStream] = useState(null);
   const [photo, setPhoto] = useState(null);
+  const [pendingPhoto, setPendingPhoto] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [ready, setReady] = useState(false);
@@ -76,16 +78,26 @@ export default function CameraCapture({
     const dialog = dialogRef.current;
     if (!dialog) return false;
 
-    const padding = parseFloat(getComputedStyle(dialog).paddingLeft);
+    const styles = getComputedStyle(dialog);
+    const padding = parseFloat(styles.paddingLeft);
+    const margin = parseFloat(
+      styles.getPropertyValue("--camera-margin")
+    ) || 16;
+
+    const overhead = parseFloat(
+      styles.getPropertyValue("--camera-overhead")
+    ) || 118;
+
     const viewportWidth = document.documentElement.clientWidth;
+
     const viewportHeight = window.visualViewport?.height
       ?? window.innerHeight;
 
-    const width = Math.min(680, viewportWidth - 32)
+    const width = Math.min(680, viewportWidth - 2 * margin)
       - 2 * padding - 2;
 
-    const height = viewportHeight - 32
-      - 118 - 2 * padding;
+    const height = viewportHeight - 2 * margin
+      - overhead - 2 * padding;
 
     if (width <= 0 || height <= 0) return false;
 
@@ -105,7 +117,7 @@ export default function CameraCapture({
     );
 
     dialog.style.width = `${fittedWidth + 2 * padding + 2}px`;
-    dialog.style.height = `${fittedHeight + 118 + 2 * padding}px`;
+    dialog.style.height = `${fittedHeight + overhead + 2 * padding}px`;
 
     stage.style.width = "100%";
     stage.style.height = "100%";
@@ -326,6 +338,8 @@ export default function CameraCapture({
   }
 
   function closeCamera() {
+    captureRef.current = null;
+    setPendingPhoto(null);
     setRetrying(false);
     setRetryPreview(null);
     stopCamera();
@@ -337,6 +351,8 @@ export default function CameraCapture({
   }
 
   function takePhoto() {
+    if (captureRef.current) return;
+
     const video = videoRef.current;
 
     if (!video?.videoWidth || !video?.videoHeight) return;
@@ -351,11 +367,42 @@ export default function CameraCapture({
     context.drawImage(video, 0, 0);
     const capturedPhoto = canvas.toDataURL("image/jpeg", 0.95);
 
-    stopCamera();
+    captureRef.current = {
+      requestId: requestRef.current,
+      src: capturedPhoto
+    };
+
+    setPendingPhoto(capturedPhoto);
+  }
+
+  function finishCapture(event) {
+    const capture = captureRef.current;
+
+    if (
+      !capture ||
+      capture.requestId !== requestRef.current ||
+      !dialogRef.current?.open ||
+      event.currentTarget.getAttribute("src") !== capture.src
+    ) return;
+
+    captureRef.current = null;
+
+    setPhoto(capture.src);
+    setPendingPhoto(null);
     setStream(null);
     setReady(false);
-    setPhoto(capturedPhoto);
   }
+
+  function cancelPendingCapture() {
+    if (!captureRef.current) return;
+
+    captureRef.current = null;
+    setPendingPhoto(null);
+  }
+
+  useLayoutEffect(() => {
+    if (photo) stopCamera();
+  }, [photo]);
 
   async function confirmPhoto() {
     if (!photo) return;
@@ -434,10 +481,15 @@ export default function CameraCapture({
             />
           )}
 
-          {(photo || (cameraPending && retryPreview)) && (
+          {(photo || pendingPhoto || (cameraPending && retryPreview)) && (
             <img
-              src={photo || retryPreview}
+              src={photo || pendingPhoto || retryPreview}
               alt="Anteprima foto acquisita"
+              style={pendingPhoto && !photo
+                ? { visibility: "hidden" }
+                : undefined}
+              onLoad={finishCapture}
+              onError={cancelPendingCapture}
             />
           )}
         </div>
@@ -449,7 +501,7 @@ export default function CameraCapture({
             <button
               type="button"
               className="upload-button-primary"
-              disabled={!ready}
+              disabled={!ready || Boolean(pendingPhoto)}
               onClick={takePhoto}
             >
               Scatta foto

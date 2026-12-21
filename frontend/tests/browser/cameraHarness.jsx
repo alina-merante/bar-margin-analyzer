@@ -7,6 +7,7 @@ import "../../src/responsive.css";
 export async function setup() {
   const requests = [];
   const streams = [];
+  const framePumps = new WeakMap();
   const captures = [];
 
   const mediaDevices = navigator.mediaDevices;
@@ -62,19 +63,26 @@ export async function setup() {
     draw();
 
     const stream = canvas.captureStream(30);
-    draw();
+    const track = stream.getVideoTracks()[0];
 
-    stream.getVideoTracks()[0]?.requestFrame?.();
+    function pumpFrame() {
+      if (track.readyState !== "live") return;
+      track.requestFrame?.();
+      draw();
+    }
+
+    framePumps.set(stream, pumpFrame);
+    pumpFrame();
+
     const timer = setInterval(() => {
-      if (stream.getTracks().every(
-        track => track.readyState === "ended"
-      )) {
+      if (track.readyState === "ended") {
         clearInterval(timer);
+        framePumps.delete(stream);
         canvas.remove();
         return;
       }
-      draw();
-      stream.getVideoTracks()[0]?.requestFrame?.();
+
+      pumpFrame();
     }, 33);
 
     streams.push({ stream, timer, canvas });
@@ -208,6 +216,10 @@ export async function setup() {
         }
 
         originalSrcObject.set.call(this, value);
+
+        if (value) {
+          framePumps.get(value)?.();
+        }
 
         if (!value && this.dataset?.testPlayback) {
           delete this.dataset.testPlayback;

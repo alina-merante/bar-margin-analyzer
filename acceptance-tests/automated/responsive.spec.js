@@ -189,7 +189,24 @@ test("AT-RESP: contenuti popolati e finestre modali", async ({ page }) => {
         .filter({ hasText: invoice.supplier });
 
       await checkBounds(row, "Riga fattura");
-      await expect(row.locator(".invoice-modern-total")).toBeVisible();
+      const total = row.locator(
+        ":is(.invoice-modern-total, .invoice-mobile-amount):visible"
+      );
+
+      await expect(total).toHaveCount(1);
+      await checkBounds(total, "Contenitore totale fattura");
+
+      const amount = total.locator("strong");
+
+      await expect(amount).toBeVisible();
+
+      const expectedAmount = new Intl.NumberFormat("it-IT", {
+        style: "currency",
+        currency: "EUR"
+      }).format(invoice.total);
+
+      await expect(amount).toHaveText(expectedAmount);
+      await checkBounds(amount, "Importo totale fattura");
 
       await page.locator(".invoice-category-dropdown-btn").click();
 
@@ -216,7 +233,35 @@ test("AT-RESP: contenuti popolati e finestre modali", async ({ page }) => {
       const card = page.locator(".cash-review-card").first();
 
       await checkBounds(card, "Scheda OCR");
-      await expect(card.locator("input").first()).toBeVisible();
+
+      const summary = card.locator(".cash-review-mobile-summary");
+      const dateInput = card.locator('input[type="date"]').first();
+
+      const compact = await summary.isVisible();
+
+      if (compact) {
+        await expect(summary).toHaveAttribute("aria-expanded", "false");
+        await expect(dateInput).toBeHidden();
+
+        await summary.click();
+
+        await expect(summary).toHaveAttribute("aria-expanded", "true");
+      }
+
+      await expect(dateInput).toBeVisible();
+      await expect(dateInput).toHaveValue(review.date);
+
+      await checkBounds(card, "Scheda OCR espansa");
+      await checkBounds(dateInput, "Campo data OCR");
+
+      if (compact) {
+        await summary.click();
+
+        await expect(summary).toHaveAttribute("aria-expanded", "false");
+        await expect(dateInput).toBeHidden();
+
+        await checkBounds(card, "Scheda OCR richiusa");
+      }
 
       console.log(`${width}x${height}: OCR controllato`);
     });
