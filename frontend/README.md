@@ -95,3 +95,100 @@ npm --prefix frontend run lint
 
 Le sezioni analytics relative a categorie, fornitori e alcuni insight sono
 ancora placeholder nel backend e possono quindi apparire vuote nell'interfaccia.
+
+## Layout responsive e sistema grafico
+
+Il file `src/responsive.css` centralizza le regole responsive,
+le proporzioni tipografiche, le spaziature e lo stile delle scrollbar.
+Le tabelle si adattano allo spazio disponibile tramite container queries.
+
+La suite `responsive.spec.js` verifica cinque pagine operative
+su otto risoluzioni, da 320 a 1920 px, includendo contenuti
+sintetici, filtri, modali e schede OCR senza modificare
+i dati contabili del database.
+
+### Sistema grafico responsive
+
+- Font Inter e gerarchia tipografica condivisa.
+- Layout adattivi per smartphone, tablet e desktop.
+- Schede, pulsanti, filtri e spaziature uniformati.
+- Tabelle adattive tramite container queries.
+- Storico documenti e chiusure con layout compatto.
+- Filtri di revisione accessibili anche senza legenda visibile.
+
+## Revisione e storico delle chiusure di cassa
+
+Le pagine di revisione e storico utilizzano schede responsive,
+formattazione italiana degli importi e paginazione di 10 elementi.
+
+Su smartphone le schede sono espandibili; su tablet e desktop
+i dettagli sono direttamente visibili.
+
+Il componente condiviso `src/components/CashDocumentViewer.jsx`
+gestisce l'anteprima autenticata di immagini e PDF nelle fatture,
+nelle chiusure di cassa e nell'archivio documenti.
+
+Il rendering PDF utilizza `PdfDocumentPreview.jsx` e PDF.js
+(5.5.207, compatibile con Node.js 20), con caricamento dinamico,
+zoom e navigazione multipagina.
+
+Lo storico distingue chiusure approvate, annullate e scartate.
+Gli importi non contabilizzati utilizzano uno stile neutro.
+
+Le richieste dello storico e delle chiusure scartate alimentano
+sia gli elenchi sia i relativi contatori, senza ripetere il
+caricamento al semplice cambio filtro.
+
+Il consolidamento CSS del 02/12/2026 e conservativo:
+una riorganizzazione completa rimane un'attivita separata.
+
+### Fatture e Caricamenti - checkpoint responsive
+
+Le fatture utilizzano un'azione Pagamenti centralizzata, con
+visualizzazione degli importi pagati e residui e finestre
+di conferma dedicate.
+
+La pagina Caricamenti usa una scheda orizzontale per la cassa giornaliera
+e un selettore centralizzato che mostra un solo tipo di caricamento alla volta.
+Le opzioni rispettano i permessi attivi; i formati non sono elencati
+nell'interfaccia. I selettori mantengono gli allow-list tecnici e mostrano un
+errore in italiano per un'estensione non ammessa. Controlli di dimensione,
+acquisizione da fotocamera e gestori esistenti sono preservati; validazione
+del contenuto e OCR restano nei gestori esistenti e nel backend.
+
+L'Archivio documenti combina ricerca indipendente da maiuscole e accenti,
+filtri per categoria e stato e paginazione di 10 risultati. I filtri vengono
+applicati prima della paginazione; il cambio di ricerca, categoria, stato o
+mese riporta alla prima pagina, mentre gli aggiornamenti dei dati limitano la
+pagina corrente se i risultati si riducono. L'ordinamento e le regole del mese
+restano invariati.
+
+Per i documenti di chiusura, l'archivio usa la relazione `document_id` restituita
+dall'endpoint read-only `/api/cash-closures/history` per distinguere chiusure
+approvate e annullate. L'accesso alla richiesta è limitato ai permessi di lettura
+delle chiusure; gli stati documento noti sono tradotti esplicitamente e quelli
+sconosciuti restano neutrali. Le sezioni storiche `Chiusure di cassa` sono
+riconosciute come cassa quando il record è associato a una chiusura.
+
+### Acquisizione e anteprima documenti
+
+CameraCapture utilizza getUserMedia per l'acquisizione
+diretta dalla fotocamera, con anteprima dello scatto,
+ripetizione, conferma e caricamento alternativo da file.
+
+L'anteprima CSV utilizza Papa Parse e presenta i dati
+in una tabella paginata, mantenendo disponibile il download
+del documento originale tramite accesso autenticato.
+
+CustomSelect centralizza i menu di selezione personalizzati.
+useModalFocus gestisce il focus all'apertura e alla chiusura
+dei popup che adottano il componente.
+
+Le transizioni tra i popup dei pagamenti attendono il
+caricamento dei dati prima di mostrare la vista successiva.
+Gli errori di aggiornamento successivi a una mutazione
+sono distinti dagli errori dell'operazione stessa.
+
+La disponibilità dei controlli fotografici non implica
+il supporto completo dell'elaborazione backend per tutti
+i tipi di documento.

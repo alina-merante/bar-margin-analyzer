@@ -252,16 +252,40 @@ test("selected category has a clear visual and accessible state", async () => {
   assert.match(cssSource, /\.invoice-category-card\.active::after\s*\{[^}]*content:\s*"✓"/);
 });
 
-test("monthly and arrears KPI sources stay independent from the deduplicated union", async () => {
+test("monthly and arrears KPI sources stay independent from filters and pagination", async () => {
   const pageSource = await readFile(new URL("../src/pages/InvoicesPage.jsx", import.meta.url), "utf8");
 
+  // KPI economici indipendenti dai filtri.
+  assert.match(pageSource, /const monthTotalAmount = currentMonthInvoices\.reduce/);
+  assert.match(pageSource, /const monthPaidAmount = monthPaidInvoices\.reduce/);
+  assert.match(pageSource, /const monthDueAmount = monthDueInvoices\.reduce/);
   assert.match(pageSource, /const monthOverdueAmount = monthOverdueInvoices\.reduce/);
   assert.match(pageSource, /const arrearsTotal = arrearsInvoices\.reduce/);
-  assert.match(pageSource, /const allVisibleInvoices = mergeUniqueInvoices\(currentMonthInvoices, arrearsInvoices\)/);
-  assert.match(pageSource, /Mostrate \{filteredInvoices\.length\} di \{invoiceSearchScope\.length\} fatture/);
-  assert.match(pageSource, /const invoiceSearchScope = invoicesForView/);
+
+  // Separazione tra fatture mensili e arretrati.
+  assert.match(pageSource, /const invoicesForView = statusFilter === "year-overdue"\s*\?\s*arrearsInvoices\s*:\s*currentMonthInvoices/);
+
+  // Contatori indipendenti dallo stato selezionato.
+  assert.match(pageSource, /all: countForStatus\(currentMonthInvoices, "all"\)/);
+  assert.match(pageSource, /paid: countForStatus\(currentMonthInvoices, "paid"\)/);
+  assert.match(pageSource, /due: countForStatus\(currentMonthInvoices, "due"\)/);
+  assert.match(pageSource, /overdue: countForStatus\(currentMonthInvoices, "overdue"\)/);
+  assert.match(pageSource, /arrears: countForStatus\(arrearsInvoices, "year-overdue"\)/);
+
+  // Conteggio categorie indipendente dalla categoria selezionata.
+  assert.match(pageSource, /const allVisibleInvoices = filterInvoiceList\(invoicesForView,\s*\{\s*supplierSearch,\s*statusFilter,\s*categoryFilter: ""/);
+
+  // Filtraggio e paginazione.
+  assert.match(pageSource, /const filteredInvoices = filterInvoiceList\(invoicesForView/);
+  assert.match(pageSource, /const pageSize = 10/);
+  assert.match(pageSource, /const paginatedInvoices = filteredInvoices\.slice/);
+  assert.match(pageSource, /paginatedInvoices\.map/);
+  assert.match(pageSource, /setInvoicePage\(1\);\s*\}, \[month, supplierSearch, statusFilter, categoryFilter\]/);
+
+  // Reset generale dei filtri.
   assert.match(pageSource, /setStatusFilter\("all"\)[\s\S]*setSupplierSearch\(""\)/);
 });
+
 
 test("dashboard reminder, monthly counters, and chart bars use shared status and real amounts", async () => {
   const dashboardSource = await readFile(new URL("../src/pages/DashboardPage.jsx", import.meta.url), "utf8");

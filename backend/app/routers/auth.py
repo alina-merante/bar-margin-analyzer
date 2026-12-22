@@ -227,9 +227,16 @@ def issue_csrf_token(
         and session_is_active(auth_session)
         and auth_session.user.is_active
     ):
-        csrf_token = secrets.token_urlsafe(32)
-        auth_session.csrf_token_hash = token_hash(csrf_token)
-        db.commit()
+        csrf_token = request.cookies.get(_csrf_cookie_name(), "")
+
+        if not csrf_token or not hmac.compare_digest(
+            token_hash(csrf_token),
+            auth_session.csrf_token_hash,
+        ):
+            csrf_token = secrets.token_urlsafe(32)
+            auth_session.csrf_token_hash = token_hash(csrf_token)
+            db.commit()
+
         _set_csrf_cookie(response, csrf_token, settings.session_ttl_seconds)
     else:
         csrf_token = create_pre_auth_csrf_token()

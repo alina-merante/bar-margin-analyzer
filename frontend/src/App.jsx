@@ -1,21 +1,26 @@
+import { formatBankImportMessage } from "./apiErrors.js";
+import { bankImportSuccessMessage } from "./numberWords.js";
 import { needsImageCompression } from "./documentUploadRules.js";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
+import "./responsive.css";
+import "./bankImportReview.css";
+import "./documentViewer.css";
 import Sidebar from "./components/Sidebar";
 import { useTenantApi } from "./ApiContext";
 import UploadPage from "./pages/UploadPage";
+import BankImportReviewPage from "./pages/BankImportReviewPage.jsx";
+import { createBankImportApi } from "./bankImportApi.js";
 import CashClosureReviewPage from "./pages/CashClosureReviewPage.jsx";
 import CashClosureHistoryPage from "./pages/CashClosureHistoryPage.jsx";
 import InvoicesPage from "./pages/InvoicesPage";
 import DashboardPage from "./pages/DashboardPage";
-import imageCompression from "browser-image-compression";
 import {
   UploadApiError,
   toUploadError,
   uploadErrorFromResponse,
 } from "./apiErrors";
-import { PDFDocument } from "pdf-lib";
 import {
   createLatestDocumentLoader,
   reprocessCashClosure,
@@ -240,6 +245,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
   const [insights, setInsights] = useState({ insights: [] });
 
   const [uploadMessage, setUploadMessage] = useState("");
+  const [uploadMessageVariant, setUploadMessageVariant] = useState("success");
   const [uploadError, setUploadError] = useState(null);
   const [uploading, setUploading] = useState(false);
 
@@ -583,7 +589,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
   * { margin:0; padding:0; box-sizing:border-box; }
 
   body {
-    font-family: 'DM Sans', sans-serif;
+    font-family: 'Inter', Arial, sans-serif;
     background: #cbd5e1;
     padding: 40px 24px;
     min-height: 100vh;
@@ -599,7 +605,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
   }
 
   .screen-title {
-    font-family: 'Playfair Display', serif;
+    font-family: 'Inter', Arial, sans-serif;
     font-size: 18px;
     color: #334155;
     display: flex;
@@ -623,7 +629,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
     border: none;
     border-radius: 10px;
     padding: 10px 20px;
-    font-family: 'DM Sans', sans-serif;
+    font-family: 'Inter', Arial, sans-serif;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
@@ -691,7 +697,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
   }
 
   .logo-name {
-    font-family: 'Playfair Display', serif;
+    font-family: 'Inter', Arial, sans-serif;
     font-size: 20px;
     font-weight: 700;
     color: #fff;
@@ -729,7 +735,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
   }
 
   .doc-title {
-    font-family: 'Playfair Display', serif;
+    font-family: 'Inter', Arial, sans-serif;
     font-size: 26px;
     font-weight: 700;
     color: #fff;
@@ -752,7 +758,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
   }
 
   .period-value {
-    font-family: 'Playfair Display', serif;
+    font-family: 'Inter', Arial, sans-serif;
     font-size: 18px;
     font-weight: 700;
     color: var(--crema-light);
@@ -791,7 +797,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
   .kpi-box.dark .kpi-box-label { color: rgba(255,255,255,.4); }
 
   .kpi-box-value {
-    font-family: 'Playfair Display', serif;
+    font-family: 'Inter', Arial, sans-serif;
     font-size: 20px;
     font-weight: 700;
     color: var(--espresso);
@@ -849,7 +855,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
   .m-labels .hi { color: var(--crema-light); font-weight: 600; }
 
   .section-title {
-    font-family: 'Playfair Display', serif;
+    font-family: 'Inter', Arial, sans-serif;
     font-size: 14px;
     font-weight: 700;
     color: var(--espresso);
@@ -929,7 +935,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
     transform: translate(-50%, -50%);
     text-align: center;
   }
-  .dcv { font-family: 'Playfair Display', serif; font-size: 16px; font-weight: 700; color: var(--espresso); }
+  .dcv { font-family: 'Inter', Arial, sans-serif; font-size: 16px; font-weight: 700; color: var(--espresso); }
   .dcl { font-size: 9px; color: var(--text-soft); }
 
   .donut-legend-mini { display: flex; flex-direction: column; gap: 6px; }
@@ -992,7 +998,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
 
   .footer-left { display: flex; align-items: center; gap: 8px; }
   .footer-logo { font-size: 14px; }
-  .footer-name { font-family: 'Playfair Display', serif; font-size: 12px; color: var(--text-soft); }
+  .footer-name { font-family: 'Inter', Arial, sans-serif; font-size: 12px; color: var(--text-soft); }
   .footer-right { font-size: 10.5px; color: var(--text-soft); text-align: right; }
   .footer-conf {
     display: inline-flex; align-items: center; gap: 5px;
@@ -1234,22 +1240,69 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
     };
   }, [month]);
 
-  async function compressPdf(file) {
-  const bytes = await file.arrayBuffer();
+  async function handleBankPdfUpload(file) {
+    if (!file || !canReadDocuments ||
+        !hasPermission("documents.upload")) return null;
 
-  const pdf = await PDFDocument.load(bytes);
+    try {
+      setUploading(true);
+      setUploadError(null);
+      setUploadMessage("");
+      setUploadMessageVariant("success");
 
-  const compressedBytes = await pdf.save({
-    useObjectStreams: true,
-    addDefaultPage: false,
-  });
+      const result = await createBankImportApi(fetch).upload(file, month);
 
-  return new File(
-    [compressedBytes],
-    file.name,
-    { type: "application/pdf" }
-  );
-}
+      if (result.status === "confirmed") {
+        const imported = result.confirmation_result?.imported_rows ?? 0;
+        const skipped = result.confirmation_result?.skipped_rows ?? 0;
+
+        if (result.confirmation_result?.previously_confirmed) {
+          setUploadMessage(
+            "Documento archiviato correttamente. Nessun nuovo movimento importato."
+          );
+        } else if (skipped > 0) {
+          setUploadError({
+            variant: "warning",
+            message: imported > 0
+              ? "Importazione completata: nuovi movimenti aggiunti, quelli già presenti non sono stati duplicati."
+              : "Tutti i movimenti sono già presenti. Nessun nuovo movimento aggiunto.",
+          });
+        } else {
+          setUploadMessage(
+            bankImportSuccessMessage(imported)
+          );
+        }
+
+        await refreshAfterBankImport().catch(() => {});
+        return null;
+      }
+
+      await loadDocuments().catch(() => {});
+      return result.id;
+    } catch (error) {
+      setUploadError({
+        variant: error.status === 409 ? "warning" : "error",
+        title: error.status === 409
+          ? undefined
+          : "Caricamento non riuscito",
+        message: error.status >= 500 || !error.status
+          ? "Verifica gli estratti conto già caricati prima di riprovare."
+          : error.message,
+      });
+      return null;
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function refreshAfterBankImport() {
+    await Promise.all([
+      loadDocuments(),
+      ...(canViewDashboard
+        ? [loadDashboardData(currentMonth.current)]
+        : []),
+    ]);
+  }
 
   async function handleUpload(file, type) {
     if (!file) return;
@@ -1258,6 +1311,7 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
       setUploading(true);
       setUploadError(null);
       setUploadMessage("");
+      setUploadMessageVariant("success");
 
       const formData = new FormData();
       formData.append("file", file);
@@ -1274,16 +1328,27 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
       });
 
       if (!response.ok) {
-        throw new UploadApiError(await uploadErrorFromResponse(response));
+        throw new UploadApiError(await uploadErrorFromResponse(response, type === "bank" ? "bank" : undefined));
       }
 
       const result = await response.json();
 
-      setUploadMessage(
-        `Import ${type.toUpperCase()} completato: ${
-          result.imported_rows ?? 0
-        } righe importate.`
-      );
+      if (type === "bank") {
+        const imported = result.imported_rows ?? 0;
+        const skipped = result.skipped_rows ?? 0;
+
+        setUploadMessageVariant(
+          skipped > 0 || imported === 0 ? "warning" : "success"
+        );
+
+        setUploadMessage(formatBankImportMessage(imported, skipped));
+      } else {
+        setUploadMessage(
+          `Import ${type.toUpperCase()} completato: ${
+            result.imported_rows ?? 0
+          } righe importate.`
+        );
+      }
 
       await Promise.all([
   loadDashboardData(month),
@@ -1332,7 +1397,14 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
         setMonth(extractedMonth);
       }
 
-      await loadDashboardData(extractedMonth);
+      try {
+        await loadDashboardData(extractedMonth);
+      } catch (error) {
+        console.error(error);
+        setInvoiceUploadMessage(
+          "Fattura acquisita, ma aggiornamento dei dati non riuscito. Ricarica la pagina."
+        );
+      }
     } catch (err) {
       console.error(err);
       setInvoiceUploadError(toUploadError(err));
@@ -1353,11 +1425,20 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
   }
 
   async function handleUnlinkInvoicePayment(invoiceId, linkId) {
+    setInvoiceReconciliationMessage("");
     const response = await fetch(`/api/invoices/${invoiceId}/payments/${linkId}`, {
       method: "DELETE",
     });
     const result = await responseJsonOrThrow(response);
-    await loadDashboardData(month);
+    try {
+      await loadDashboardData(month);
+      setInvoiceReconciliationMessage("Pagamento scollegato dalla fattura.");
+    } catch (error) {
+      console.error(error);
+      setInvoiceReconciliationMessage(
+        "Pagamento scollegato, ma aggiornamento dei dati non riuscito. Ricarica la pagina."
+      );
+    }
     return result;
   }
 
@@ -1399,35 +1480,54 @@ export default function App({ user, bars, activeBar, onSelectBar, onLogout }) {
 
     const invoiceMonth = invoiceData.due_date.slice(0, 7);
     setMonth(invoiceMonth);
-    await Promise.all([
-      loadDashboardData(invoiceMonth),
-      loadDocuments(invoiceMonth),
-    ]);
+    try {
+      await Promise.all([
+        loadDashboardData(invoiceMonth),
+        loadDocuments(invoiceMonth),
+      ]);
+    } catch (error) {
+      console.error(error);
+      setInvoiceUploadMessage(
+        "Fattura salvata, ma aggiornamento dei dati non riuscito. Ricarica la pagina."
+      );
+    }
   }
 
   async function handleDeleteInvoice(invoiceId) {
-    if (!invoiceId) return;
+    if (!invoiceId) return false;
+
+    setInvoiceDeleteError("");
 
     try {
-      setInvoiceDeleteError("");
-
       const response = await fetch(`/api/invoices/delete/${invoiceId}`, {
         method: "DELETE",
       });
 
       if (!response.ok) {
         const errorBody = await response.text();
-        throw new Error(errorBody || `Delete fattura fallito (${response.status})`);
+        throw new Error(
+          errorBody || `Eliminazione fattura fallita (${response.status})`
+        );
       }
-
-      await Promise.all([
-  loadDashboardData(month),
-  loadDocuments(),
-]);
-    } catch (err) {
-      console.error(err);
+    } catch (error) {
+      console.error(error);
       setInvoiceDeleteError("Errore durante l'eliminazione della fattura.");
+      return false;
     }
+
+    try {
+      await Promise.all([
+        loadDashboardData(month),
+        loadDocuments(),
+      ]);
+    } catch (error) {
+      console.error(error);
+      setInvoiceDeleteError(
+        "Fattura eliminata, ma aggiornamento dei dati non riuscito. Ricarica la pagina."
+      );
+    }
+
+    return true;
   }
 
 async function loadDocuments(selectedMonth = currentMonth.current) {
@@ -1482,7 +1582,12 @@ async function updateCashClosureReview(intakeId, action, payload) {
     }
   );
   const result = await responseJsonOrThrow(response);
-  await refreshAfterCashClosure(result, true);
+  if (action === "verify" || action === "unverify") {
+    applyCashClosureResult(result);
+    setReviewRefreshWarning("");
+  } else {
+    await refreshAfterCashClosure(result, true);
+  }
   return result;
 }
 
@@ -1492,6 +1597,10 @@ function handleCorrectCashClosure(intakeId, corrections) {
 
 function handleVerifyCashClosure(intakeId) {
   return updateCashClosureReview(intakeId, "verify");
+}
+
+function handleUnverifyCashClosure(intakeId) {
+  return updateCashClosureReview(intakeId, "unverify");
 }
 
 function handleApproveCashClosure(intakeId) {
@@ -1523,6 +1632,7 @@ async function handleGenericDocumentUpload(file, section = "other") {
     if (file.size > maxSizeBytes) {
       if (needsImageCompression(file)) {
         try {
+          const { default: imageCompression } = await import("browser-image-compression");
           fileToUpload = await imageCompression(file, {
             maxSizeMB: 5,
             maxWidthOrHeight: 2000,
@@ -1532,7 +1642,6 @@ async function handleGenericDocumentUpload(file, section = "other") {
           console.error("Compressione fotografia non riuscita:", compressionError);
           setDocumentUploadError({
             variant: "error",
-            title: "Fotografia non comprimibile",
             message: "Impossibile comprimere la fotografia. Prova a scattarla nuovamente oppure seleziona un'immagine più piccola.",
           });
           return false;
@@ -1540,7 +1649,6 @@ async function handleGenericDocumentUpload(file, section = "other") {
       } else {
         setDocumentUploadError({
           variant: "error",
-          title: "File troppo grande",
           message: `Il PDF è troppo grande (${(file.size / 1024 / 1024).toFixed(
             1
           )} MB). Va compresso prima di caricarlo.`,
@@ -1734,6 +1842,7 @@ const overdueInvoicesAmount = useMemo(
                 pnl={pnl}
                 trend={trend}
                 topProductsList={topProductsList}
+                expensesByCategory={expensesByCategory.items}
                 pendingInvoices={pendingInvoices}
                 pendingInvoicesAmount={pendingInvoicesAmount}
                 invoices={invoices}
@@ -1782,8 +1891,10 @@ previousOverdueInvoicesAmount={overdueInvoicesAmount}
                 isOwner={isOwner}
                 month={month}
                 handleUpload={handleUpload}
+                handleBankPdfUpload={handleBankPdfUpload}
                 uploading={uploading}
                 uploadMessage={uploadMessage}
+                uploadMessageVariant={uploadMessageVariant}
                 uploadError={uploadError}
                 latestPosUploadDate={latestPosUploadDate}
                 latestBankUploadDate={latestBankUploadDate}
@@ -1800,6 +1911,7 @@ previousOverdueInvoicesAmount={overdueInvoicesAmount}
                 retryCashClosureLoad={() => loadDocuments().catch(() => {})}
                 handleCorrectCashClosure={handleCorrectCashClosure}
                 handleVerifyCashClosure={handleVerifyCashClosure}
+                handleUnverifyCashClosure={handleUnverifyCashClosure}
                 handleApproveCashClosure={handleApproveCashClosure}
                 handleRejectCashClosure={handleRejectCashClosure}
                 handleReprocessCashClosure={handleReprocessCashClosure}
@@ -1818,6 +1930,20 @@ previousOverdueInvoicesAmount={overdueInvoicesAmount}
             }
           />
           <Route
+            path="/bank-imports/review/:draftId"
+            element={
+              canReadDocuments
+                ? <BankImportReviewPage
+                    key={activeBar?.id}
+                    canEdit={hasPermission("documents.edit")}
+                    canReview={hasPermission("documents.review")}
+                    onConfirmed={refreshAfterBankImport}
+                    onDiscarded={refreshAfterBankImport}
+                  />
+                : <Navigate to={defaultPage} replace />
+            }
+          />
+          <Route
             path="/cash-closures/review"
             element={
               canReviewCashClosures ? (
@@ -1830,6 +1956,7 @@ previousOverdueInvoicesAmount={overdueInvoicesAmount}
                   retryCashClosureLoad={() => loadDocuments().catch(() => {})}
                   handleCorrectCashClosure={handleCorrectCashClosure}
                   handleVerifyCashClosure={handleVerifyCashClosure}
+                  handleUnverifyCashClosure={handleUnverifyCashClosure}
                   handleApproveCashClosure={handleApproveCashClosure}
                   handleRejectCashClosure={handleRejectCashClosure}
                   handleReprocessCashClosure={handleReprocessCashClosure}
@@ -1870,4 +1997,23 @@ previousOverdueInvoicesAmount={overdueInvoicesAmount}
       </div>
     </BrowserRouter>
   );
+}
+
+// Gestione globale della modalità di interazione
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", () => {
+    document.documentElement.dataset.inputModality = "pointer";
+  }, true);
+
+  document.addEventListener("keydown", (event) => {
+    if (
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      ["Tab", "Enter", " ", "ArrowUp", "ArrowDown",
+       "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
+    ) {
+      document.documentElement.dataset.inputModality = "keyboard";
+    }
+  }, true);
 }

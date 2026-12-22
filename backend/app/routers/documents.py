@@ -32,11 +32,12 @@ from app.config import (
 )
 from app.permissions import DelegablePermission
 from app.models.document import Document
+from app.models.bank_import_draft import BankImportDraft, BankImportDraftRow
 from app.models.cash_closure_intake import CashClosureIntake
 from app.models.daily_cash_closure import DailyCashClosure
 from app.models.transaction import Transaction
-from app.routers.upload_files import document_urls
-from app.services import cash_closure_parser, cash_closure_policy, document_ocr
+from app.routers.upload_files import document_urls, open_upload_file
+from app.services import bank_excel, cash_closure_parser, cash_closure_policy, document_ocr
 from app.time_utils import to_utc_iso
 
 import datetime as dt
@@ -73,6 +74,7 @@ def document_to_dict(
     document: Document,
     transaction_date_range: tuple[dt.date, dt.date] | None = None,
     cash_date: dt.date | None = None,
+    bank_draft: BankImportDraft | None = None,
 ) -> dict:
     file_url, preview_url = document_urls(document)
     result = {
@@ -91,6 +93,22 @@ def document_to_dict(
     }
 
     if document.section == "bank":
+        if (
+            bank_draft is None
+            and document.period_start is not None
+            and document.period_end is not None
+        ):
+            transaction_date_range = (
+                document.period_start,
+                document.period_end,
+            )
+
+        result["bank_import_draft_id"] = (
+            bank_draft.id if bank_draft else None
+        )
+        result["bank_import_status"] = (
+            bank_draft.status if bank_draft else None
+        )
         result["effective_date"] = (
             transaction_date_range[0].isoformat() if transaction_date_range else None
         )
@@ -375,6 +393,21 @@ def single_month_from_bank_csv(content: bytes) -> str | None:
     return next(iter(months)) if len(months) == 1 else None
 
 
+def single_month_from_bank_excel(extension: str, content: bytes) -> str | None:
+    try:
+        rows = bank_excel.parse_bank_excel(extension, content)
+    except bank_excel.BankExcelError:
+        return None
+
+    months = {row_date.strftime("%Y-%m") for row_date, _description, _amount in rows}
+    return next(iter(months)) if len(months) == 1 else None
+
+
+def bank_file_extension(filename: str) -> str:
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else "csv"
+    return extension if extension in {"csv", *bank_excel.EXCEL_EXTENSIONS} else "csv"
+
+
 def create_bank_document(
     original_filename: str,
     content: bytes,
@@ -382,33 +415,50 @@ def create_bank_document(
     db: Session,
     bar_id: int,
     created_by_user_id: int | None = None,
+    *,
+    rows: list[tuple[dt.date, str, Decimal]],
 ) -> tuple[Document, list[str]]:
-    document_month = single_month_from_bank_csv(content) or month
-    stored_filename = f"{uuid.uuid4()}.csv"
+    extension = bank_file_extension(original_filename)
+    is_excel = extension in bank_excel.EXCEL_EXTENSIONS
+
+    period_start = min((row[0] for row in rows), default=None)
+    period_end = max((row[0] for row in rows), default=None)
+
+    document_month = month
+    if period_start is not None and period_end is not None:
+        if period_start.strftime("%Y-%m") == period_end.strftime("%Y-%m"):
+            document_month = period_start.strftime("%Y-%m")
+    stored_filename = f"{uuid.uuid4()}.{extension}"
     stored_stem = stored_filename.rsplit(".", 1)[0]
     file_path = get_document_path(stored_filename)
-    preview_path = get_preview_path(f"{stored_stem}.png")
-    created_paths = [file_path, preview_path]
+    created_paths = [file_path]
+    if not is_excel:
+        created_paths.append(get_preview_path(f"{stored_stem}.png"))
 
     try:
         ensure_upload_dirs()
         with open(file_path, "wb") as output:
             output.write(content)
 
-        preview_url = create_text_preview_image(
-            original_filename=original_filename,
-            content=content,
-            extension="csv",
-            stored_stem=stored_stem,
-        )
+        if is_excel:
+            preview_url = None
+        else:
+            preview_url = create_text_preview_image(
+                original_filename=original_filename,
+                content=content,
+                extension="csv",
+                stored_stem=stored_stem,
+            )
         category, result = classify_document(original_filename)
         document = Document(
             bar_id=bar_id,
             created_by_user_id=created_by_user_id,
             month=document_month,
+            period_start=period_start,
+            period_end=period_end,
             original_filename=original_filename,
             stored_filename=stored_filename,
-            document_type="CSV",
+            document_type=extension.upper(),
             category=category,
             result=result,
             file_url=get_document_url(stored_filename),
@@ -610,14 +660,33 @@ async def upload_document(
     if not re.fullmatch(r"[a-z0-9]{1,16}", extension):
         raise HTTPException(status_code=400, detail="invalid file extension")
     document_month = month
+    period_start = None
+    period_end = None
     extracted_data = None
     cash_classification = None
     source_sha256 = None
     cash_warnings: list[str] = []
     bar_id = context.bar.id
 
-    if section == "bank" and extension == "csv":
-        document_month = single_month_from_bank_csv(content) or month
+    if section == "bank" and extension in {"csv", *bank_excel.EXCEL_EXTENSIONS}:
+        # Import locally to avoid the circular router dependency.
+        from app.routers.imports import parse_bank_file
+
+        try:
+            bank_rows = parse_bank_file(file.filename, content)
+        except HTTPException as exc:
+            if exc.status_code not in {400, 413, 422}:
+                raise
+            bank_rows = []
+
+        if bank_rows:
+            period_start = min(row[0] for row in bank_rows)
+            period_end = max(row[0] for row in bank_rows)
+
+            if period_start.strftime("%Y-%m") == period_end.strftime("%Y-%m"):
+                document_month = period_start.strftime("%Y-%m")
+        elif extension == "csv":
+            document_month = single_month_from_bank_csv(content) or month
 
     if section in {"cash", "cash_closure"}:
         source_sha256 = hashlib.sha256(content).hexdigest()
@@ -729,6 +798,8 @@ async def upload_document(
             bar_id=bar_id,
             created_by_user_id=context.user.id,
             month=document_month,
+            period_start=period_start,
+            period_end=period_end,
             original_filename=file.filename,
             stored_filename=stored_filename,
             document_type=extension.upper(),
@@ -820,7 +891,10 @@ def list_documents(
         DelegablePermission.DOCUMENTS_VIEW_ALL,
     )
 
-    query = select(Document).where(Document.bar_id == context.bar.id)
+    query = select(Document).where(
+        Document.bar_id == context.bar.id,
+        Document.deleted_at.is_(None),
+    )
 
     if scope == "own":
         query = query.where(
@@ -853,9 +927,46 @@ def list_documents(
         )
         effective_cash_date = func.coalesce(closure_date, pending_date)
         is_cash = Document.section.in_(("cash", "cash_closure"))
+        is_bank = Document.section == "bank"
+
+        bank_dates = (
+            select(BankImportDraftRow.id)
+            .join(
+                BankImportDraft,
+                BankImportDraft.id == BankImportDraftRow.draft_id,
+            )
+            .where(
+                BankImportDraft.document_id == Document.id,
+                BankImportDraft.bar_id == context.bar.id,
+                BankImportDraftRow.is_deleted.is_(False),
+                BankImportDraftRow.booking_date.is_not(None),
+            )
+            .correlate(Document)
+        )
+
+        has_bank_dates = bank_dates.exists()
+
+        has_bank_dates_in_month = bank_dates.where(
+            BankImportDraftRow.booking_date.between(start, end)
+        ).exists()
+
         query = query.where(
             or_(
-                and_(~is_cash, Document.month == month),
+                and_(
+                    ~is_cash,
+                    ~is_bank,
+                    Document.month == month,
+                ),
+                and_(
+                    is_bank,
+                    or_(
+                        has_bank_dates_in_month,
+                        and_(
+                            ~has_bank_dates,
+                            Document.month == month,
+                        ),
+                    ),
+                ),
                 and_(
                     is_cash,
                     or_(
@@ -875,6 +986,19 @@ def list_documents(
     ]
     transaction_date_ranges = {}
     cash_dates = {}
+    bank_drafts = {}
+
+    if bank_document_ids:
+        drafts = db.scalars(
+            select(BankImportDraft).where(
+                BankImportDraft.document_id.in_(bank_document_ids),
+                BankImportDraft.bar_id == context.bar.id,
+            )
+        ).all()
+
+        bank_drafts = {
+            draft.document_id: draft for draft in drafts
+        }
 
     if bank_document_ids:
         date_rows = db.execute(
@@ -893,6 +1017,33 @@ def list_documents(
             document_id: (minimum_date, maximum_date)
             for document_id, minimum_date, maximum_date in date_rows
         }
+
+    # PDF bancari: intervallo completo dei movimenti della bozza,
+    # inclusi quelli esclusi dall'importazione perché duplicati.
+    if bank_drafts:
+        draft_date_rows = db.execute(
+            select(
+                BankImportDraft.document_id,
+                func.min(BankImportDraftRow.booking_date),
+                func.max(BankImportDraftRow.booking_date),
+            )
+            .join(
+                BankImportDraftRow,
+                BankImportDraftRow.draft_id == BankImportDraft.id,
+            )
+            .where(
+                BankImportDraft.document_id.in_(list(bank_drafts)),
+                BankImportDraft.bar_id == context.bar.id,
+                BankImportDraftRow.booking_date.is_not(None),
+                BankImportDraftRow.is_deleted.is_(False),
+            )
+            .group_by(BankImportDraft.document_id)
+        ).all()
+
+        transaction_date_ranges.update({
+            document_id: (minimum_date, maximum_date)
+            for document_id, minimum_date, maximum_date in draft_date_rows
+        })
 
     if cash_document_ids:
         cash_rows = db.execute(
@@ -922,21 +1073,87 @@ def list_documents(
             document,
             transaction_date_ranges.get(document.id),
             cash_dates.get(document.id),
+            bank_drafts.get(document.id),
         )
         for document in documents
     ]
 
 
+@router.get("/{document_id}/table-preview")
+def bank_document_table_preview(
+    document_id: int,
+    request: Request,
+    context: BarContext = Depends(read_context),
+    db: Session = Depends(get_db),
+) -> dict:
+    context = revalidate_active_bar_context(request, db, context.bar.id, lock=True)
+    read_context(context)
+    scope = financial_read_scope(
+        context,
+        DelegablePermission.DOCUMENTS_VIEW_OWN,
+        DelegablePermission.DOCUMENTS_VIEW_ALL,
+    )
+    document = db.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.bar_id == context.bar.id,
+            Document.section == "bank",
+            Document.deleted_at.is_(None),
+        )
+    )
+    extension = (
+        document.stored_filename.rsplit(".", 1)[-1].lower()
+        if document is not None and "." in document.stored_filename
+        else ""
+    )
+    if (
+        document is None
+        or extension not in bank_excel.EXCEL_EXTENSIONS
+        or not document_urls(document)[0]
+        or (scope == "own" and document.created_by_user_id != context.user.id)
+    ):
+        raise HTTPException(status_code=404, detail="document not found")
+
+    directory = os.path.dirname(get_document_path(document.stored_filename))
+    stored_file, _size = open_upload_file(directory, document.stored_filename)
+    with stored_file:
+        content = stored_file.read(bank_excel.MAX_EXCEL_BYTES + 1)
+
+    try:
+        rows = bank_excel.parse_bank_excel(extension, content)
+    except bank_excel.BankExcelError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+    return {
+        "fields": list(bank_excel.REQUIRED_HEADERS),
+        "rows": [
+            {
+                "date": row_date.isoformat(),
+                "description": description,
+                "amount": format(amount, "f"),
+            }
+            for row_date, description, amount in rows
+        ],
+    }
+
+
 @router.delete("/{document_id}")
 def delete_document(
     document_id: int,
+    request: Request,
     _auth_session: AuthSession = Depends(require_session_csrf),
     context: BarContext = Depends(get_active_bar_context),
     db: Session = Depends(get_db),
 ) -> dict:
+    context = revalidate_active_bar_context(
+        request, db, context.bar.id, lock=True
+    )
+
     document = db.scalar(
         select(Document).where(
-            Document.id == document_id, Document.bar_id == context.bar.id
+            Document.id == document_id,
+            Document.bar_id == context.bar.id,
+            Document.deleted_at.is_(None),
         )
     )
 
@@ -1001,6 +1218,38 @@ def delete_document(
 
     require_financial_permissions(context, required_permission)
 
+    if document.section == "bank" and not is_cash_document:
+        scope = financial_read_scope(
+            context,
+            DelegablePermission.DOCUMENTS_VIEW_OWN,
+            DelegablePermission.DOCUMENTS_VIEW_ALL,
+        )
+
+        if (
+            scope == "own"
+            and document.created_by_user_id != context.user.id
+        ):
+            raise HTTPException(
+                status_code=404, detail="document not found"
+            )
+
+    linked_bank_draft = db.scalar(
+        select(BankImportDraft).where(
+            BankImportDraft.document_id == document.id
+        ).with_for_update()
+    )
+
+    if linked_bank_draft is not None:
+        if (
+            linked_bank_draft.bar_id != context.bar.id
+            or document.section != "bank"
+            or is_cash_document
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="inconsistent document links",
+            )
+
     if any(intake.status == "approved" for intake in intakes):
         raise HTTPException(
             status_code=409,
@@ -1016,7 +1265,16 @@ def delete_document(
     for cash_closure in cash_closures:
         db.delete(cash_closure)
 
-    db.delete(document)
+    if document.section == "bank" and not is_cash_document:
+        document.deleted_at = dt.datetime.now(dt.timezone.utc)
+        document.deleted_by_user_id = context.user.id
+
+        if linked_bank_draft is not None:
+            linked_bank_draft.document_deleted_at = document.deleted_at
+            linked_bank_draft.version += 1
+
+    else:
+        db.delete(document)
     db.commit()
 
     return {"ok": True, "deleted_document_id": document_id}

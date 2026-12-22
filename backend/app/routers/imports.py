@@ -1,4 +1,5 @@
 import csv
+from collections import Counter
 import datetime as dt
 import os
 import re
@@ -7,7 +8,7 @@ from io import StringIO
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import require_session_csrf
@@ -29,7 +30,9 @@ from app.models import (
     SaleLine,
     Transaction,
 )
+from app.models.bank_import_draft import BankImportDraft
 from app.routers.documents import create_bank_document
+from app.services import bank_excel
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 operational_context = require_bar_permission(BarPermission.OPERATE)
@@ -135,8 +138,9 @@ def import_bank_csv(
         context, DelegablePermission.DOCUMENTS_UPLOAD
     )
 
-    if not file.filename or not file.filename.lower().endswith(".csv"):
-        raise HTTPException(status_code=400, detail="Please upload a CSV file")
+    extension = file.filename.rsplit(".", 1)[-1].lower() if file.filename and "." in file.filename else ""
+    if extension not in {"csv", *bank_excel.EXCEL_EXTENSIONS}:
+        raise HTTPException(status_code=400, detail="Please upload a CSV or Excel file")
 
     created_paths: list[str] = []
 
@@ -152,13 +156,17 @@ def import_bank_csv(
                     Document.id == document_id,
                     Document.bar_id == context.bar.id,
                     Document.section == "bank",
+                    Document.deleted_at.is_(None),
                 )
             )
             if document is None:
                 raise HTTPException(status_code=404, detail="bank document not found")
 
-        content = file.file.read()
-        rows = parse_bank_csv(file.filename, content)
+        if extension == "csv":
+            content = file.file.read()
+        else:
+            content = file.file.read(bank_excel.MAX_EXCEL_BYTES + 1)
+        rows = parse_bank_file(file.filename, content)
 
         current_context = revalidate_active_bar_context(
             request, db, context.bar.id, lock=True
@@ -168,6 +176,22 @@ def import_bank_csv(
             current_context, DelegablePermission.DOCUMENTS_UPLOAD
         )
 
+        if document_id is not None:
+            linked_draft = db.scalar(
+                select(BankImportDraft.id).where(
+                    BankImportDraft.document_id == document_id
+                )
+            )
+
+            if linked_draft is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Il documento è associato a una bozza bancaria. "
+                        "Utilizza la procedura di revisione dedicata."
+                    ),
+                )
+
         if month:
             document, created_paths = create_bank_document(
                 file.filename,
@@ -176,6 +200,7 @@ def import_bank_csv(
                 db,
                 context.bar.id,
                 created_by_user_id=current_context.user.id,
+                rows=rows,
             )
             document_id = document.id
 
@@ -193,6 +218,17 @@ def import_bank_csv(
             if os.path.exists(path):
                 os.remove(path)
         raise
+
+
+def parse_bank_file(filename: str, content: bytes) -> list[tuple[dt.date, str, Decimal]]:
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if extension not in bank_excel.EXCEL_EXTENSIONS:
+        return parse_bank_csv(filename, content)
+
+    try:
+        return bank_excel.parse_bank_excel(extension, content)
+    except bank_excel.BankExcelError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
 def parse_bank_csv(filename: str, content: bytes) -> list[tuple[dt.date, str, Decimal]]:
@@ -231,6 +267,8 @@ def import_bank_transactions(
     db: Session,
     document_id: int | None,
     bar_id: int,
+    *,
+    force_import_indices: set[int] | None = None,
 ) -> dict[str, int]:
     if document_id is not None:
         document_exists = db.scalar(
@@ -238,6 +276,7 @@ def import_bank_transactions(
                 Document.id == document_id,
                 Document.bar_id == bar_id,
                 Document.section == "bank",
+                Document.deleted_at.is_(None),
             )
         )
         if document_exists is None:
@@ -255,7 +294,12 @@ def import_bank_transactions(
     imported_rows = 0
     skipped_rows = 0
 
-    for date, description, amount in rows:
+    existing_counts = {}
+    seen_counts = Counter()
+
+    force_import_indices = force_import_indices or set()
+
+    for index, (date, description, amount) in enumerate(rows):
         category_id = None
         lower_description = description.lower()
         for rule in rules:
@@ -264,19 +308,25 @@ def import_bank_transactions(
                 break
 
         counterparty = extract_counterparty(description)
-        existing_transaction = db.scalar(
-            select(Transaction.id).where(
-                Transaction.bar_id == bar_id,
-                Transaction.date == date,
-                Transaction.description == description,
-                Transaction.amount == amount,
-                Transaction.counterparty == counterparty,
-            )
-        )
+        key = (date, description, amount, counterparty)
 
-        if existing_transaction is not None:
-            skipped_rows += 1
-            continue
+        if key not in existing_counts:
+            existing_counts[key] = db.scalar(
+                select(func.count(Transaction.id)).where(
+                    Transaction.bar_id == bar_id,
+                    Transaction.date == date,
+                    Transaction.description == description,
+                    Transaction.amount == amount,
+                    Transaction.counterparty == counterparty,
+                )
+            )
+
+        if index not in force_import_indices:
+            seen_counts[key] += 1
+
+            if seen_counts[key] <= existing_counts[key]:
+                skipped_rows += 1
+                continue
 
         db.add(
             Transaction(

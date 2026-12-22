@@ -35,8 +35,18 @@ const review = {
   document: { id: 9, original_filename: "report.png", file_url: "" },
 };
 
+function nodeText(node) {
+  if (typeof node === "string" || typeof node === "number") {
+    return String(node);
+  }
+
+  return (node?.children || []).map(nodeText).join("");
+}
+
 function button(renderer, label) {
-  return renderer.root.findAllByType("button").find((item) => item.children.includes(label));
+  return renderer.root.findAllByType("button").find(
+    (item) => nodeText(item).trim() === label
+  );
 }
 
 function deferred() {
@@ -55,7 +65,7 @@ test("unchanged refresh preserves in-progress edits and OCR comparison", async (
   await act(async () => { renderer.update(React.createElement(Card, { ...props, review: { ...review } })); });
   assert.equal(renderer.root.findAllByType("input")[1].props.value, "manuale");
   await act(async () => { button(renderer, "Annulla modifiche").props.onClick(); });
-  await act(async () => { await button(renderer, "Rielabora OCR").props.onClick(); });
+  await act(async () => { await button(renderer, "Rileggi documento").props.onClick(); });
   assert.ok(button(renderer, "Conferma rielaborazione"));
   await act(async () => { renderer.update(React.createElement(Card, { ...props, review: { ...review } })); });
   assert.ok(button(renderer, "Conferma rielaborazione"));
@@ -69,7 +79,7 @@ test("confirmation keeps controls disabled while loading and displays saved OCR 
   const saved = { ...review, closure_number: null, receipts_total: "303.50", updated_at: "new" };
   const props = { review, onReprocess: async (_id, selected) => selected ? pending.promise : preview };
   await act(async () => { renderer = TestRenderer.create(React.createElement(Card, props)); });
-  await act(async () => { await button(renderer, "Rielabora OCR").props.onClick(); });
+  await act(async () => { await button(renderer, "Rileggi documento").props.onClick(); });
   let operation;
   await act(async () => { operation = button(renderer, "Conferma rielaborazione").props.onClick(); });
   assert.equal(button(renderer, "Conferma rielaborazione").props.disabled, true);
@@ -85,7 +95,8 @@ test("confirmation keeps controls disabled while loading and displays saved OCR 
   assert.ok(renderer.root.findAllByType("p").some((node) =>
     node.children.join("").includes("Totale scontrini rilevato: 303.50")
   ));
-  assert.match(JSON.stringify(renderer.toJSON()), /Rielaborazione completata/);
+  assert.equal(renderer.root.findByType("fieldset").props.disabled, false);
+  assert.equal(button(renderer, "Rileggi documento").props.disabled, false);
   assert.equal(button(renderer, "Approva").props.disabled, true);
   await act(async () => { renderer.update(React.createElement(Card, { ...props, review: { ...saved } })); });
   assert.ok(renderer.root.findAllByType("p").some((node) =>
@@ -102,7 +113,7 @@ test("external changes do not discard a draft and require explicit reset", async
   const updated = { ...review, closure_number: "nuovo" };
   await act(async () => { renderer.update(React.createElement(Card, { ...props, review: updated })); });
   assert.equal(renderer.root.findAllByType("input")[1].props.value, "manuale");
-  assert.equal(button(renderer, "Salva correzioni").props.disabled, true);
+  assert.equal(button(renderer, "Salva modifiche").props.disabled, true);
   assert.match(JSON.stringify(renderer.toJSON()), /La scheda è stata aggiornata/);
   await act(async () => { button(renderer, "Annulla modifiche").props.onClick(); });
   assert.equal(renderer.root.findAllByType("input")[1].props.value, "nuovo");
@@ -114,7 +125,7 @@ test("external changes invalidate an open comparison until it is cancelled", asy
   const preview = { previous: {}, proposed: {}, review_version: "v1", extraction_version: "v2" };
   const props = { review, onReprocess: async () => preview };
   await act(async () => { renderer = TestRenderer.create(React.createElement(Card, props)); });
-  await act(async () => { await button(renderer, "Rielabora OCR").props.onClick(); });
+  await act(async () => { await button(renderer, "Rileggi documento").props.onClick(); });
   await act(async () => {
     renderer.update(React.createElement(Card, { ...props, review: { ...review, closure_number: "nuovo" } }));
   });
@@ -129,10 +140,10 @@ test("reprocess failure remains visible and restores controls", async () => {
   let renderer;
   const props = { review, onReprocess: async () => { throw new Error("Documento originale non disponibile."); } };
   await act(async () => { renderer = TestRenderer.create(React.createElement(Card, props)); });
-  await act(async () => { await button(renderer, "Rielabora OCR").props.onClick(); });
+  await act(async () => { await button(renderer, "Rileggi documento").props.onClick(); });
   assert.match(JSON.stringify(renderer.toJSON()), /Documento originale non disponibile/);
   assert.equal(renderer.root.findByType("fieldset").props.disabled, false);
-  assert.equal(button(renderer, "Rielabora OCR").props.disabled, false);
+  assert.equal(button(renderer, "Rileggi documento").props.disabled, false);
   await act(async () => { renderer.unmount(); });
 });
 
@@ -164,7 +175,7 @@ test("save keeps edits locked during the request and applies server values", asy
   await act(async () => { renderer = TestRenderer.create(React.createElement(Card, props)); });
   await act(async () => { renderer.root.findAllByType("input")[1].props.onChange({ target: { value: "manuale" } }); });
   let operation;
-  await act(async () => { operation = button(renderer, "Salva correzioni").props.onClick(); });
+  await act(async () => { operation = button(renderer, "Salva modifiche").props.onClick(); });
   assert.equal(renderer.root.findByType("fieldset").props.disabled, true);
   await act(async () => {
     renderer.update(React.createElement(Card, { ...props, review: saved }));
@@ -172,8 +183,9 @@ test("save keeps edits locked during the request and applies server values", asy
     await operation;
   });
   assert.equal(renderer.root.findAllByType("input")[1].props.value, "manuale");
-  assert.equal(button(renderer, "Salva correzioni").props.disabled, true);
-  assert.match(JSON.stringify(renderer.toJSON()), /Correzioni salvate/);
+  assert.equal(button(renderer, "Salva modifiche").props.disabled, true);
+  assert.equal(renderer.root.findByType("fieldset").props.disabled, false);
+  assert.equal(button(renderer, "Annulla modifiche"), undefined);
   await act(async () => { renderer.unmount(); });
 });
 
@@ -205,17 +217,17 @@ test("monthly filter preserves drafts and OCR comparison across filter and month
   assert.equal(card(3).parent.props.hidden, false);
   await act(async () => {
     card(1).findAllByType("input")[1].props.onChange({ target: { value: "manuale" } });
-    await card(2).findAllByType("button").find((item) => item.children.includes("Rielabora OCR")).props.onClick();
+    await card(2).findAllByType("button").find((item) => nodeText(item).trim() === "Rileggi documento").props.onClick();
   });
   await act(async () => { filter(0).props.onChange(); });
   assert.equal(card(1).parent.props.hidden, true);
   assert.equal(card(1).findAllByType("input")[1].props.value, "manuale");
-  assert.ok(card(2).findAllByType("button").some((item) => item.children.includes("Conferma rielaborazione")));
+  assert.ok(card(2).findAllByType("button").some((item) => nodeText(item).trim() === "Conferma rielaborazione"));
   await act(async () => { renderer.update(page({ ...props, month: "2025-11" })); });
   assert.equal(card(2).parent.props.hidden, true);
   await act(async () => { filter(1).props.onChange(); });
   assert.equal(card(1).findAllByType("input")[1].props.value, "manuale");
-  assert.ok(card(2).findAllByType("button").some((item) => item.children.includes("Conferma rielaborazione")));
+  assert.ok(card(2).findAllByType("button").some((item) => nodeText(item).trim() === "Conferma rielaborazione"));
   await act(async () => { renderer.unmount(); });
 });
 
@@ -236,9 +248,9 @@ test("granular permissions hide unauthorized closure actions", async () => {
   });
 
   assert.equal(renderer.root.findByType("fieldset").props.disabled, true);
-  assert.equal(button(renderer, "Rielabora OCR"), undefined);
-  assert.equal(button(renderer, "Salva correzioni"), undefined);
-  assert.equal(button(renderer, "Verifica completata"), undefined);
+  assert.equal(button(renderer, "Rileggi documento"), undefined);
+  assert.equal(button(renderer, "Salva modifiche"), undefined);
+  assert.equal(button(renderer, "Conferma dati"), undefined);
   assert.equal(button(renderer, "Approva").props.disabled, true);
 
   await act(async () => { renderer.unmount(); });
@@ -266,7 +278,132 @@ test("verification is required before approval", async () => {
   });
 
   assert.equal(button(renderer, "Approva").props.disabled, true);
-  assert.equal(button(renderer, "Verifica completata").props.disabled, false);
+  assert.equal(button(renderer, "Conferma dati").props.disabled, false);
 
   await act(async () => { renderer.unmount(); });
+});
+
+
+test("cancelling verification disables approval without changing amounts", async () => {
+  let renderer;
+  let calls = 0;
+
+  const verified = {
+    ...review,
+    total_amount: "1000.00",
+    cash_amount: "400.00",
+    card_amount: "600.00",
+    can_approve: true,
+    verification: {
+      user_id: 1,
+      verified_at: "2026-11-19T08:00:00Z",
+    },
+  };
+
+  const pending = { ...verified, verification: null };
+
+  const props = {
+    review: verified,
+    onUnverify: async (id) => {
+      assert.equal(id, verified.id);
+      calls += 1;
+      return pending;
+    },
+  };
+
+  try {
+    await act(async () => {
+      renderer = TestRenderer.create(
+        React.createElement(Card, props)
+      );
+    });
+
+    assert.equal(button(renderer, "Approva").props.disabled, false);
+    assert.ok(button(renderer, "Annulla verifica"));
+
+    await act(async () => {
+      await button(renderer, "Annulla verifica").props.onClick();
+      renderer.update(
+        React.createElement(Card, { ...props, review: pending })
+      );
+    });
+
+    assert.equal(calls, 1);
+    assert.equal(button(renderer, "Approva").props.disabled, true);
+    assert.equal(button(renderer, "Annulla verifica"), undefined);
+    assert.equal(button(renderer, "Conferma dati").props.disabled, false);
+
+    const inputs = renderer.root.findAllByType("input");
+    assert.equal(inputs[3].props.value, "1.000,00");
+    assert.equal(inputs[4].props.value, "400,00");
+    assert.equal(inputs[5].props.value, "600,00");
+  } finally {
+    if (renderer) {
+      await act(async () => { renderer.unmount(); });
+    }
+  }
+});
+
+test("approval for another month requires explicit confirmation", async () => {
+  let renderer;
+  let approvals = 0;
+  let modalOpened = false;
+
+  const verified = {
+    ...review,
+    total_amount: "100.00",
+    cash_amount: "40.00",
+    card_amount: "60.00",
+    can_approve: true,
+    verification: { user_id: 1 },
+  };
+
+  const dialog = {
+    open: false,
+    showModal() {
+      modalOpened = true;
+      this.open = true;
+    },
+    close() { this.open = false; },
+    querySelector() { return null; },
+  };
+
+  const event = {
+    currentTarget: {
+      closest(selector) {
+        return selector === "dialog"
+          ? dialog
+          : { querySelector: () => dialog };
+      },
+    },
+  };
+
+  try {
+    await act(async () => {
+      renderer = TestRenderer.create(
+        React.createElement(Card, {
+          review: verified,
+          selectedMonth: "2026-12",
+          onApprove: async () => { approvals += 1; },
+        })
+      );
+    });
+
+    await act(async () => {
+      button(renderer, "Approva").props.onClick(event);
+    });
+
+    assert.equal(modalOpened, true);
+    assert.equal(approvals, 0);
+
+    await act(async () => {
+      button(renderer, "Conferma approvazione").props.onClick(event);
+    });
+
+    assert.equal(approvals, 1);
+  } finally {
+    if (renderer) {
+      await act(async () => { renderer.unmount(); });
+    }
+  }
 });

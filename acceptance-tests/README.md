@@ -50,6 +50,24 @@ state ripristinate correttamente.
 
 Ricavi attesi di novembre: 2255,00 euro.
 
+### Copertura funzionale fatture da implementare
+
+La suite dedicata alle fatture dovrà verificare:
+
+- Selezione del mese.
+- Filtri per stato, categoria e fornitore.
+- Aggiornamento dinamico dei contatori.
+- Combinazione e persistenza dei filtri.
+- Paginazione e ripristino della pagina.
+- Gestione degli arretrati.
+- Coerenza dei KPI mensili.
+- Visualizzazione responsive delle azioni.
+- Fatture pagate, non pagate e parzialmente pagate.
+- Protezione dall'eliminazione con pagamenti associati.
+
+Stato: NOT RUN.
+Implementazione prevista in un branch dedicato.
+
 ### Verifiche ancora aperte
 
 - Revisione responsive complessiva.
@@ -59,3 +77,38 @@ Ricavi attesi di novembre: 2255,00 euro.
 
 Il risultato di questa regressione non costituisce
 una nuova esecuzione completa della suite backend.
+
+## Checkpoint audit chiusure - 02/12/2026
+
+Verifiche manuali effettuate nell'ambiente PWA isolato:
+- Revisione, verifica e annullamento della verifica.
+- Scarto e ripristino delle chiusure.
+- Approvazione e annullamento delle chiusure contabilizzate.
+- Storico, filtri, contatori e paginazione.
+- Visualizzazione dei documenti originali e zoom delle immagini.
+- Layout desktop, tablet e smartphone simulati.
+- Corrispondenza tra ricavi della dashboard e database.
+
+Aggiunti 19 casi di regressione backend, di cui 13 dedicati
+alla sicurezza HTTP, oltre a 2 nuovi test frontend.
+
+La generazione permanente dei file originali delle fixture,
+le verifiche su dispositivi fisici e l'estensione delle suite
+Playwright rimangono attivita da completare.
+
+I report locali, gli archivi di audit e i backup non devono
+essere inclusi automaticamente nei commit.
+
+### Checkpoint UI Fatture e Caricamenti
+
+Verifiche grafiche preliminari effettuate tramite browser e simulatori.
+
+Verifiche ancora da completare:
+- Anteprima fatture con allegati PDF e immagini.
+- Associazione e rimozione effettiva dei pagamenti.
+- Eliminazione documenti e fatture con verifica dei permessi.
+- Paginazione e filtri dello storico dei caricamenti.
+- Accessibilita da tastiera e verifica su dispositivi fisici.
+- Redesign ibrido della pagina Caricamenti.
+
+Il checkpoint non costituisce accettazione funzionale completa.

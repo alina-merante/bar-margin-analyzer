@@ -63,8 +63,126 @@ export function extractApiErrorMessage(body) {
   return formatDetail(payload);
 }
 
-export function buildUploadError({ status, detail } = {}) {
-  const message = typeof detail === "string" ? detail.trim() : "";
+function formatBankValidationError(message) {
+  const correction =
+    " Correggi il documento prima di caricarlo nuovamente.";
+
+  const notImported =
+    " Nessun movimento bancario è stato importato.";
+
+  const rowError = message.match(
+    /^Invalid row at line \d+:\s*(.*)$/i
+  );
+
+  const reason = rowError ? rowError[1] : message;
+
+  if (rowError && /^amount is required/i.test(reason)) {
+    return "Nel documento mancano uno o più importi." +
+      correction + notImported;
+  }
+
+  if (
+    rowError &&
+    /^(amount\b|.*decimal\.ConversionSyntax)/i.test(reason)
+  ) {
+    return "Nel documento è presente un importo non valido." +
+      correction + notImported;
+  }
+
+  if (
+    rowError &&
+    /^(date\b|Invalid isoformat string|day is out of range|month must be)/i.test(reason)
+  ) {
+    return "Nel documento è presente una data non valida." +
+      correction + notImported;
+  }
+
+  if (
+    (rowError && /^description\b/i.test(reason)) ||
+    /^description is required at line \d+/i.test(message)
+  ) {
+    return "Nel documento sono presenti movimenti con una descrizione mancante o non valida." +
+      correction + notImported;
+  }
+
+  if (rowError) {
+    return "Nel documento sono presenti dati non validi. Controlla le date, le descrizioni e gli importi." +
+      correction + notImported;
+  }
+
+  if (/required headers|header .*duplicated/i.test(message)) {
+    return "Il documento deve contenere correttamente le colonne relative a data, descrizione e importo." +
+      correction + notImported;
+  }
+
+  if (/single sheet with data/i.test(message)) {
+    return "Il documento Excel contiene più fogli con dati. Carica un documento con un solo foglio di movimenti bancari." +
+      notImported;
+  }
+
+  if (/file is empty|does not contain any data/i.test(message)) {
+    return "Il documento non contiene movimenti bancari. Controlla il file e riprova." +
+      notImported;
+  }
+
+  if (/too large|more than .* rows|exceeds .* rows/i.test(message)) {
+    return "Il documento supera le dimensioni consentite. Prova a suddividerlo in più file." +
+      notImported;
+  }
+
+  if (/unsupported Excel format|Please upload a CSV or Excel file/i.test(message)) {
+    return "Il formato del documento non è supportato. Carica un file CSV o Excel." +
+      notImported;
+  }
+
+  if (/UTF-8 encoded|unsupported structure|Excel file/i.test(message)) {
+    return "Non è stato possibile leggere il documento. Controlla il file o scaricalo nuovamente dalla tua banca." +
+      notImported;
+  }
+
+  return "";
+}
+
+export function formatBankImportMessage(imported, skipped) {
+  if (imported === 0 && skipped > 0) {
+    return "Tutti i movimenti bancari contenuti nel documento sono già stati registrati. Nessun nuovo movimento è stato importato.";
+  }
+
+  if (imported === 0) {
+    return "Il caricamento non ha prodotto nuovi movimenti bancari.";
+  }
+
+  const importedMessage = imported === 1
+    ? "È stato importato correttamente 1 nuovo movimento bancario."
+    : `Sono stati importati correttamente ${imported} nuovi movimenti bancari.`;
+
+  const skippedMessage = skipped === 1
+    ? " Un altro movimento era già presente e non è stato registrato nuovamente."
+    : ` Altri ${skipped} movimenti erano già presenti e non sono stati registrati nuovamente.`;
+
+  return importedMessage + (skipped > 0 ? skippedMessage : "");
+}
+
+export function buildUploadError({ status, detail, context } = {}) {
+  let message = typeof detail === "string" ? detail.trim() : "";
+
+  if (context === "bank" && [400, 413, 422].includes(status)) {
+    const friendlyMessage = formatBankValidationError(message);
+
+    if (friendlyMessage) {
+      return {
+        variant: "error",
+        title: "Caricamento non riuscito",
+        message: friendlyMessage,
+      };
+    }
+
+    return {
+      variant: "error",
+      title: "Caricamento non riuscito",
+      message: "Non è stato possibile importare il documento. Controlla il file e riprova.",
+    };
+  }
 
   if (status === 409) {
     return {
@@ -111,7 +229,7 @@ export class UploadApiError extends Error {
   }
 }
 
-export async function uploadErrorFromResponse(response) {
+export async function uploadErrorFromResponse(response, context) {
   let bodyText = "";
 
   try {
@@ -123,6 +241,7 @@ export async function uploadErrorFromResponse(response) {
   return buildUploadError({
     status: response.status,
     detail: extractApiErrorMessage(bodyText),
+    context,
   });
 }
 

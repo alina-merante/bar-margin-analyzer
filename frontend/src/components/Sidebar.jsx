@@ -1,6 +1,40 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 
+
+function SidebarIcon({ name }) {
+  const icons = {
+    coffee: <><path d="M3 8h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z"/><path d="M17 9h2a3 3 0 0 1 0 6h-2M3 22h18M7 2v3M12 2v3"/></>,
+    dashboard: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
+    invoice: <><path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM9 9h6M9 13h6"/></>,
+    upload: <><path d="M12 16V3M7 8l5-5 5 5M3 16v4a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-4"/></>,
+    review: <><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="m9 14 2 2 4-4"/></>,
+    history: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+    logout: <><path d="M10 3H5v18h5M9 12h12m-5-5 5 5-5 5"/></>,
+    menu: <><path d="M4 6h16M4 12h16M4 18h16"/></>,
+    close: <><path d="m6 6 12 12M18 6 6 18"/></>,
+    left: <><path d="m15 6-6 6 6 6"/></>,
+    right: <><path d="m9 6 6 6-6 6"/></>,
+  };
+
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {icons[name]}
+    </svg>
+  );
+}
+
 const MONTHS = [
   "Gennaio",
   "Febbraio",
@@ -38,10 +72,59 @@ function shiftMonth(month, delta) {
 
 export default function Sidebar({ user, month, setMonth, pendingInvoices = 0, bars, activeBar, onSelectBar, onLogout, canViewDashboard = false, canViewInvoices = false, canAccessUpload = false, canViewCashClosures = false, cashClosureNavigationEnabled = false }) {
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+  const [yearPickerOpen, setYearPickerOpen] = useState(false);
+  const yearListRef = useRef(null);
+  const yearButtonRef = useRef(null);
+
+  useEffect(() => {
+    if (!yearPickerOpen) return;
+
+    const list = yearListRef.current;
+    const selected = list?.querySelector('[aria-pressed="true"]');
+
+    if (list && selected) {
+      list.scrollTop = Math.max(0, selected.offsetTop - 80);
+      selected.focus({ preventScroll: true });
+    }
+  }, [yearPickerOpen]);
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [barPickerOpen, setBarPickerOpen] = useState(false);
   const barPickerRef = useRef(null);
   const barButtonRef = useRef(null);
+  const monthPickerRef = useRef(null);
+  const monthButtonRef = useRef(null);
+  const mobileMenuButtonRef = useRef(null);
+
+  useEffect(() => {
+    function closeOutside(event) {
+      if (!monthPickerRef.current?.contains(event.target)) {
+        setMonthPickerOpen(false);
+        setYearPickerOpen(false);
+      }
+    }
+
+    function closeOnEscape(event) {
+      if (event.key !== "Escape") return;
+
+      if (monthPickerOpen) {
+        setMonthPickerOpen(false);
+        setYearPickerOpen(false);
+        monthButtonRef.current?.focus();
+      } else if (mobileMenuOpen && !barPickerOpen) {
+        setMobileMenuOpen(false);
+        mobileMenuButtonRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [monthPickerOpen, mobileMenuOpen, barPickerOpen]);
 
   useEffect(() => {
     if (!barPickerOpen) return;
@@ -82,12 +165,19 @@ export default function Sidebar({ user, month, setMonth, pendingInvoices = 0, ba
 
   const [selectedYear, selectedMonth] = month.split("-").map(Number);
 
-  const years = Array.from({ length: 9 }, (_, index) => selectedYear - 4 + index);
+  const firstYear = Math.min(2026, selectedYear);
+  const lastYear = Math.max(new Date().getFullYear(), selectedYear) + 6;
+  const years = Array.from(
+    { length: lastYear - firstYear + 1 },
+    (_, index) => firstYear + index
+  );
 
   function selectMonth(year, monthIndex) {
     const nextMonth = String(monthIndex + 1).padStart(2, "0");
     setMonth(`${year}-${nextMonth}`);
     setMonthPickerOpen(false);
+    setYearPickerOpen(false);
+    monthButtonRef.current?.focus();
   }
 
   return (
@@ -96,14 +186,15 @@ export default function Sidebar({ user, month, setMonth, pendingInvoices = 0, ba
         <button
           type="button"
           className="mobile-menu-toggle"
+          ref={mobileMenuButtonRef}
           aria-label={mobileMenuOpen ? "Chiudi menu" : "Apri menu"}
           aria-expanded={mobileMenuOpen}
           aria-controls="sidebar-navigation"
           onClick={() => setMobileMenuOpen(open => !open)}
         >
-          {mobileMenuOpen ? "✕" : "☰"}
+          <SidebarIcon name={mobileMenuOpen ? "close" : "menu"} />
         </button>
-        <div className="logo-icon">☕</div>
+        <div className="logo-icon"><SidebarIcon name="coffee" /></div>
         <div className="logo-text">BarManager</div>
         <div className="logo-sub">Gestione margini</div>
       </div>
@@ -126,7 +217,7 @@ export default function Sidebar({ user, month, setMonth, pendingInvoices = 0, ba
           to="/dashboard"
           className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
         >
-          <span className="nav-icon">📊</span>
+          <span className="nav-icon"><SidebarIcon name="dashboard" /></span>
           Dashboard
         </NavLink>
         )}
@@ -135,7 +226,7 @@ export default function Sidebar({ user, month, setMonth, pendingInvoices = 0, ba
           to="/invoices"
           className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
         >
-          <span className="nav-icon">🧾</span>
+          <span className="nav-icon"><SidebarIcon name="invoice" /></span>
           Fatture
 
           {pendingInvoices > 0 && (
@@ -149,7 +240,7 @@ export default function Sidebar({ user, month, setMonth, pendingInvoices = 0, ba
           to="/upload"
           className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
         >
-          <span className="nav-icon">⬆️</span>
+          <span className="nav-icon"><SidebarIcon name="upload" /></span>
           Caricamenti
         </NavLink>}
 
@@ -160,14 +251,14 @@ export default function Sidebar({ user, month, setMonth, pendingInvoices = 0, ba
               to="/cash-closures/review"
               className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
             >
-              <span className="nav-icon">📋</span>
+              <span className="nav-icon"><SidebarIcon name="review" /></span>
               Da verificare
             </NavLink>
             {<NavLink
               to="/cash-closures/history"
               className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
             >
-              <span className="nav-icon">🕘</span>
+              <span className="nav-icon"><SidebarIcon name="history" /></span>
               Storico
             </NavLink>}
           </>
@@ -198,7 +289,11 @@ export default function Sidebar({ user, month, setMonth, pendingInvoices = 0, ba
               aria-labelledby="active-bar-label active-bar-name"
               aria-expanded={barPickerOpen}
               aria-controls="active-bar-options"
-              onClick={() => setBarPickerOpen((open) => !open)}
+              onClick={() => {
+                setMonthPickerOpen(false);
+                setYearPickerOpen(false);
+                setBarPickerOpen(open => !open);
+              }}
             >
               <span id="active-bar-name">{activeBar.name}</span>
               <span aria-hidden="true">
@@ -242,7 +337,7 @@ export default function Sidebar({ user, month, setMonth, pendingInvoices = 0, ba
             className="sidebar-logout"
             onClick={onLogout}
           >
-            <span aria-hidden="true">↪</span>
+            <span aria-hidden="true"><SidebarIcon name="logout" /></span>
             Esci
           </button>
         </div>
@@ -250,35 +345,86 @@ export default function Sidebar({ user, month, setMonth, pendingInvoices = 0, ba
           <button
             type="button"
             className="month-nav-btn"
-            onClick={() => setMonth(shiftMonth(month, -1))}
+            aria-label="Mese precedente"
+            onClick={(event) => {
+              if (event.detail > 0) {
+                event.currentTarget.blur();
+              }
+              setMonth(shiftMonth(month, -1));
+            }}
           >
-            ◀
+            <SidebarIcon name="left" />
           </button>
 
-          <div className="month-picker-wrapper">
+          <div className="month-picker-wrapper" ref={monthPickerRef}>
            <button
   type="button"
   className="month-label month-label-button"
-  onClick={() => setMonthPickerOpen((value) => !value)}
+  ref={monthButtonRef}
+  aria-expanded={monthPickerOpen}
+  aria-controls={monthPickerOpen ? "month-picker-options" : undefined}
+  onClick={() => {
+    setBarPickerOpen(false);
+    setYearPickerOpen(false);
+    setMonthPickerOpen(value => !value);
+  }}
 >
   {formatMonthLabel(month)}
 </button>
 
             {monthPickerOpen ? (
-              <div className="month-picker-popover">
+              <div className="month-picker-popover"
+                   id="month-picker-options"
+                   role="group"
+                   aria-label="Seleziona mese e anno">
                 <div className="month-picker-years">
-                  {years.map((year) => (
-                    <button
-                      key={year}
-                      type="button"
-                      className={`month-picker-year ${
-                        year === selectedYear ? "active" : ""
-                      }`}
-                      onClick={() => setMonth(`${year}-${String(selectedMonth).padStart(2, "0")}`)}
+                  <label id="month-year-label">Seleziona anno</label>
+
+                  <button
+                    type="button"
+                    ref={yearButtonRef}
+                    className="month-picker-year-select"
+                    aria-labelledby="month-year-label month-year-value"
+                    aria-expanded={yearPickerOpen}
+                    aria-controls={yearPickerOpen ? "month-year-options" : undefined}
+                    onClick={() => setYearPickerOpen(open => !open)}
+                  >
+                    <span id="month-year-value">{selectedYear}</span>
+                    <span aria-hidden="true">
+                      {yearPickerOpen ? "▴" : "▾"}
+                    </span>
+                  </button>
+
+                  {yearPickerOpen && (
+                    <div
+                      id="month-year-options"
+                      className="month-year-options"
+                      ref={yearListRef}
+                      role="group"
+                      aria-label="Anni disponibili"
                     >
-                      {year}
-                    </button>
-                  ))}
+                      {years.map(year => (
+                        <button
+                          key={year}
+                          type="button"
+                          className="month-year-option"
+                          aria-pressed={year === selectedYear}
+                          onClick={() => {
+                            setMonth(
+                              `${year}-${String(selectedMonth).padStart(2, "0")}`
+                            );
+                            setYearPickerOpen(false);
+                            yearButtonRef.current?.focus();
+                          }}
+                        >
+                          <span>{year}</span>
+                          {year === selectedYear && (
+                            <span aria-hidden="true">✓</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="month-picker-grid">
@@ -289,6 +435,8 @@ export default function Sidebar({ user, month, setMonth, pendingInvoices = 0, ba
                       className={`month-picker-month ${
                         index + 1 === selectedMonth ? "active" : ""
                       }`}
+                      aria-label={monthName}
+                      aria-pressed={index + 1 === selectedMonth}
                       onClick={() => selectMonth(selectedYear, index)}
                     >
                       {monthName.slice(0, 3)}
@@ -302,9 +450,15 @@ export default function Sidebar({ user, month, setMonth, pendingInvoices = 0, ba
           <button
             type="button"
             className="month-nav-btn"
-            onClick={() => setMonth(shiftMonth(month, 1))}
+            aria-label="Mese successivo"
+            onClick={(event) => {
+              if (event.detail > 0) {
+                event.currentTarget.blur();
+              }
+              setMonth(shiftMonth(month, 1));
+            }}
           >
-            ▶
+            <SidebarIcon name="right" />
           </button>
         </div>
       </div>

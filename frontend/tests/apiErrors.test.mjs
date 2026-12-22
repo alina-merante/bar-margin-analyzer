@@ -152,3 +152,74 @@ test("unknown errors produce a generic message", () => {
   assert.equal(error.title, "Caricamento non riuscito");
   assert.doesNotMatch(error.message, /boom/);
 });
+
+test("bank validation errors use simple Italian without row numbers", () => {
+  const cases = [
+    ["Invalid row at line 5: amount is not a valid number", "importo non valido"],
+    ["Invalid row at line 2: amount is required", "mancano uno o più importi"],
+    ["Invalid row at line 3: amount must have at most two decimal places", "importo non valido"],
+    ["Invalid row at line 4: date must be an Excel date or YYYY-MM-DD text", "data non valida"],
+    ["Invalid row at line 6: description is required", "descrizione mancante"],
+    ["Excel file is empty", "non contiene movimenti bancari"],
+    ["Excel file must contain a single sheet with data", "un solo foglio"],
+    ["Excel file content is too large", "dimensioni consentite"],
+    ["CSV must contain required headers: date, description, amount", "data, descrizione e importo"],
+  ];
+
+  for (const [detail, expected] of cases) {
+    const error = buildUploadError({
+      status: 400,
+      detail,
+      context: "bank",
+    });
+
+    assert.equal(error.variant, "error");
+    assert.ok(error.message.includes(expected));
+    assert.match(error.message, /Nessun movimento bancario è stato importato/);
+    assert.doesNotMatch(error.message, /riga \d+|line \d+/i);
+  }
+});
+
+test("bank response parser applies friendly validation messages", async () => {
+  const error = await uploadErrorFromResponse(
+    fakeResponse(400, {
+      detail: "Invalid row at line 5: amount is not a valid number",
+    }),
+    "bank"
+  );
+
+  assert.equal(
+    error.message,
+    "Nel documento è presente un importo non valido. Correggi il documento prima di caricarlo nuovamente. Nessun movimento bancario è stato importato."
+  );
+});
+
+test("bank messages distinguish new and duplicate movements", async () => {
+  const { formatBankImportMessage } = await import("../src/apiErrors.js");
+
+  assert.match(formatBankImportMessage(1, 0), /1 nuovo movimento bancario/);
+  assert.match(formatBankImportMessage(25, 0), /25 nuovi movimenti bancari/);
+  assert.match(formatBankImportMessage(2, 2), /Altri 2 movimenti erano già presenti/);
+  assert.match(formatBankImportMessage(1, 1), /Un altro movimento era già presente/);
+  assert.match(formatBankImportMessage(0, 3), /Tutti i movimenti bancari/);
+  assert.match(formatBankImportMessage(0, 0), /non ha prodotto nuovi movimenti/);
+});
+
+test("bank server errors do not claim that no movements were imported", () => {
+  const error = buildUploadError({
+    status: 500,
+    detail: "Internal Server Error",
+    context: "bank",
+  });
+
+  assert.doesNotMatch(error.message, /Nessun movimento bancario è stato importato/);
+});
+
+test("bank formatting does not change other validation messages", () => {
+  const detail = "Data della chiusura non rilevata o non valida.";
+
+  assert.equal(
+    buildUploadError({ status: 422, detail }).message,
+    detail
+  );
+});

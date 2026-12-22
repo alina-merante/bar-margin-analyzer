@@ -632,6 +632,35 @@ def verify_cash_closure_review(
     return intake_to_dict(intake, context)
 
 
+
+@router.post("/review/{intake_id}/unverify")
+def unverify_cash_closure_review(
+    intake_id: int,
+    _auth_session: AuthSession = Depends(require_session_csrf),
+    context: BarContext = Depends(review_context),
+    db: Session = Depends(get_db),
+) -> dict:
+    intake = get_intake_for_bar(
+        db, intake_id, context.bar.id,
+        pending_only=True, lock=True,
+    )
+    check_cash_closure_read_access(context, intake)
+    values = dict(intake.ocr_values or {})
+    previous = values.pop("verification", None)
+
+    if previous:
+        values["last_verification_cancelled"] = {
+            "previous_verification": previous,
+            "user_id": _auth_session.user_id,
+            "cancelled_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        }
+        intake.ocr_values = values
+        db.commit()
+        db.refresh(intake)
+
+    return intake_to_dict(intake, context)
+
+
 @router.post("/review/{intake_id}/approve")
 def approve_cash_closure_review(
     intake_id: int,
@@ -828,7 +857,98 @@ def reject_cash_closure_review(
         pending_only=True,
         lock=True,
     )
+    values = dict(intake.ocr_values or {})
+    values["last_rejection"] = {
+        "user_id": _auth_session.user_id,
+        "rejected_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "previous_verification": values.pop("verification", None),
+    }
+    intake.ocr_values = values
     intake.status = "rejected"
     intake.document.status = "Rifiutata"
     db.commit()
     return {"id": intake.id, "status": intake.status}
+
+
+@router.get("/discarded")
+def list_discarded_cash_closures(
+    context: BarContext = Depends(get_active_bar_context),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    scope = cash_closure_read_scope(context)
+
+    query = (
+        select(CashClosureIntake)
+        .join(Document, Document.id == CashClosureIntake.document_id)
+        .where(
+            CashClosureIntake.bar_id == context.bar.id,
+            Document.bar_id == context.bar.id,
+            CashClosureIntake.status == "rejected",
+            CashClosureIntake.closure_id.is_(None),
+        )
+    )
+
+    if scope == "own":
+        query = query.where(
+            Document.created_by_user_id == context.user.id
+        )
+
+    intakes = db.scalars(
+        query.order_by(CashClosureIntake.updated_at.desc())
+    ).all()
+
+    return [
+        {
+            **intake_to_dict(intake, context),
+            "can_restore": can_approve(context),
+        }
+        for intake in intakes
+    ]
+
+
+@router.post("/review/{intake_id}/restore")
+def restore_cash_closure_review(
+    intake_id: int,
+    _auth_session: AuthSession = Depends(require_session_csrf),
+    context: BarContext = Depends(review_context),
+    db: Session = Depends(get_db),
+) -> dict:
+    if not can_approve(context):
+        raise HTTPException(
+            status_code=403,
+            detail="Non hai i permessi per ripristinare la chiusura.",
+        )
+
+    intake = get_intake_for_bar(
+        db, intake_id, context.bar.id, lock=True,
+    )
+    check_cash_closure_read_access(context, intake)
+
+    if intake.status != "rejected" or intake.closure_id is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="La chiusura non può essere ripristinata.",
+        )
+
+    values = dict(intake.ocr_values or {})
+    previous = values.pop("verification", None)
+    values["last_restoration"] = {
+        "user_id": _auth_session.user_id,
+        "restored_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "previous_verification": previous,
+    }
+    intake.ocr_values = values
+    intake.status = "pending"
+    intake.document.status = "Da verificare"
+
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Esiste già una chiusura con gli stessi dati.",
+        ) from exc
+
+    db.refresh(intake)
+    return intake_to_dict(intake, context)

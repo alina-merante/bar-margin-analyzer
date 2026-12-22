@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test, { after, before } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -150,4 +151,51 @@ test("bank documents remain assigned to 'bank' tab", async () => {
 
   assert.ok(html.includes("estratto_conto.csv"), "bank document should be rendered");
   assert.ok(html.includes("Movimenti bancari"), "bank document should show correct subtitle");
+});
+
+test("invoice-only users see the authorized uploader and upload feedback", () => {
+  const html = renderUploadPage({
+    activeBarPermissions: ["invoices.upload"],
+    uploadError: {
+      variant: "error",
+      title: "Caricamento non riuscito",
+      message: "Il file non è stato caricato.",
+    },
+  });
+
+  assert.ok(html.includes("Fatture fornitori"));
+  assert.ok(html.includes("Il file non è stato caricato."));
+  assert.ok(!html.includes("Movimenti bancari"));
+  assert.ok(!html.includes("Pagamenti in contanti"));
+  assert.ok(!html.includes("Altro documento"));
+});
+
+test("upload format choices stay technical and category titles are not repeated", () => {
+  const html = renderUploadPage({
+    activeBarPermissions: [
+      "cash_closures.upload",
+      "documents.upload",
+      "invoices.upload",
+    ],
+  });
+  const visibleText = html.replace(/<[^>]+>/g, " ");
+
+  assert.ok(html.includes('accept=".csv,.xlsx,.xls,.txt,.pdf,.jpg,.jpeg,.png,.webp"'));
+  assert.doesNotMatch(visibleText, /PDF\s*·|CSV\s*·|Excel\s*·|XML\s*SDI|Immagini/);
+  assert.doesNotMatch(html, /<h3>(?:Fatture fornitori|Movimenti bancari|Pagamenti in contanti|Altro documento)<\/h3>/);
+});
+
+test("mobile archive hides redundant labels and archive actions use three fixed positions", async () => {
+  const styles = await readFile(new URL("../src/responsive.css", import.meta.url), "utf8");
+
+  assert.match(styles, /td\[data-label="Documento"\]::before,[\s\S]*?td\[data-label="Azioni"\]::before\s*\{\s*content:\s*none/);
+  const integratedStyles = styles.split(
+    "/* Archivio integrato: tre azioni simmetriche */"
+  )[1];
+
+  assert.ok(integratedStyles);
+  assert.match(integratedStyles, /td\.upload-archive-actions\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(3, 40px\)/);
+  assert.match(integratedStyles, /@container upload-redesign \(max-width: 700px\)[\s\S]*?grid-template-columns:\s*repeat\(3, 44px\)/);
+  assert.match(integratedStyles, /\.upload-archive-action-placeholder\s*\{[^}]*visibility:\s*hidden/);
+  assert.match(styles, /@container upload-redesign \(max-width: 380px\)\s*\{\s*\.upload-redesign \.upload-archive-filters\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\)/);
 });

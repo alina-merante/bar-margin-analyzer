@@ -102,7 +102,7 @@ test("cash and invoice camera controls remain separate from file upload", () => 
   });
   assert.match(upload, /aria-label="Scatta foto chiusura di cassa"/);
   assert.match(upload, /aria-label="Scatta foto fattura"/);
-  assert.equal((upload.match(/accept="image\/\*" capture="environment"/g) || []).length, 2);
+  assert.equal((upload.match(/name="camera_document"/g) || []).length, 2);
   assert.match(upload, /id="daily-cash-upload-input"/);
   assert.match(upload, /id="invoice-upload-input"/);
 
@@ -112,7 +112,8 @@ test("cash and invoice camera controls remain separate from file upload", () => 
     })
   ));
   assert.match(invoices, /aria-label="Scatta foto fattura"/);
-  assert.match(invoices, /accept="image\/\*" capture="environment"/);
+  assert.match(invoices, /name="camera_document"/);
+  assert.match(invoices, /accept="image\/\*"/);
   assert.match(invoices, /accept="\.pdf,\.jpg,\.jpeg,\.png,\.xml"/);
 });
 
@@ -140,7 +141,7 @@ test("AlertBanner without onClose renders no close button", () => {
   assert.doesNotMatch(renderBanner({ variant: "error", children: "x" }), /<button/);
 });
 
-test("AlertBanner dismisses on outside pointer and Escape without cancelling app actions", () => {
+test("AlertBanner dismisses on outside click and Escape without cancelling app actions", () => {
   const listeners = new Map();
   const eventTarget = {
     addEventListener: (type, listener) => listeners.set(type, listener),
@@ -155,7 +156,9 @@ test("AlertBanner dismisses on outside pointer and Escape without cancelling app
   let prevented = false;
   let propagationStopped = false;
 
-  listeners.get("pointerdown")({
+  assert.equal(listeners.has("pointerdown"), false);
+  appActionCount += 1;
+  listeners.get("click")({
     target: "app-button",
     preventDefault: () => {
       prevented = true;
@@ -164,14 +167,12 @@ test("AlertBanner dismisses on outside pointer and Escape without cancelling app
       propagationStopped = true;
     },
   });
-  appActionCount += 1;
-
   assert.equal(closeCount, 1);
   assert.equal(appActionCount, 1);
   assert.equal(prevented, false);
   assert.equal(propagationStopped, false);
 
-  listeners.get("pointerdown")({ target: "inside-alert" });
+  listeners.get("click")({ target: "inside-alert" });
   assert.equal(closeCount, 1);
   listeners.get("keydown")({ key: "Escape" });
   assert.equal(closeCount, 2);
@@ -279,7 +280,7 @@ test("review displays the receipt subtotal and count without presenting it as th
   assert.match(html, /Numero scontrini/);
   assert.match(html, /value="25"/);
   assert.match(html, /Numero chiusura/);
-  assert.match(html, /Rielabora OCR/);
+  assert.match(html, /Rileggi documento/);
 });
 
 test("reprocess comparison shows previous manual values and new OCR values before confirmation", () => {
@@ -306,20 +307,47 @@ test("review displays translated warnings rather than OCR codes", () => {
       ocr_values: {}, document: { original_filename: "report.png", file_url: "" },
     }],
   });
-  assert.match(html, /Totale complessivo: non rilevato/);
-  assert.match(html, /Numero chiusura: non rilevato/);
+  assert.match(html, /Totale complessivo: dato non trovato nel documento/);
+  assert.match(html, /Numero chiusura: dato non trovato nel documento/);
   assert.doesNotMatch(html, /total_amount:missing|closure_number:missing/);
 });
 
 test("failed or pending review loading does not falsely report an empty list", () => {
   const loading = renderCashClosureReviewPage({ cashClosureLoading: true });
-  assert.match(loading, /Caricamento delle chiusure/);
+  assert.doesNotMatch(loading, /Caricamento delle chiusure/);
   assert.doesNotMatch(loading, /Nessuna chiusura in attesa/);
   const failed = renderCashClosureReviewPage({ cashClosureLoadError: "Impossibile aggiornare le chiusure." });
   assert.match(failed, /Impossibile aggiornare le chiusure/);
   assert.match(failed, /Riprova/);
   assert.doesNotMatch(failed, /Nessuna chiusura in attesa/);
 });
+
+function withoutPdfWarmup(source) {
+  const warmup = `  useEffect(() => {
+    if (!api || !hasPreviewablePdf) return;
+
+    const warmUp = () => {
+      preparePdfWorker(api).catch(() => {});
+    };
+
+    if (
+      typeof window.requestIdleCallback === "function" &&
+      typeof window.cancelIdleCallback === "function"
+    ) {
+      const id = window.requestIdleCallback(warmUp, {
+        timeout: 1500
+      });
+
+      return () => window.cancelIdleCallback(id);
+    }
+
+    const timer = window.setTimeout(warmUp, 250);
+    return () => window.clearTimeout(timer);
+  }, [api, hasPreviewablePdf]);`;
+
+  assert.equal(source.split(warmup).length, 2);
+  return source.replace(warmup, "");
+}
 
 test("upload error handling is not cleared by generic clicks or timers", async () => {
   const [uploadPage, app, banner] = await Promise.all(
@@ -330,8 +358,8 @@ test("upload error handling is not cleared by generic clicks or timers", async (
 
   assert.doesNotMatch(uploadPage, /clearLocalUploadErrors/);
   assert.doesNotMatch(uploadPage, /<main[^>]*onClick/);
-  assert.match(uploadPage, /<main className="main upload-page">/);
-  for (const source of [uploadPage, banner]) {
+  assert.match(uploadPage, /<main className="main upload-page upload-redesign">/);
+  for (const source of [withoutPdfWarmup(uploadPage), banner]) {
     assert.doesNotMatch(source, /setTimeout|setInterval/);
   }
   assert.doesNotMatch(app, /setTimeout/);
@@ -407,6 +435,18 @@ test("OCR warnings are closed manually, reset on new upload, and use no timers",
   assert.match(app, /kind === "documentWarnings"\) setDocumentUploadWarnings\(\[\]\)/);
   assert.match(app, /Array\.isArray\(result\.warnings\)/);
   assert.match(uploadPage, /dismiss\("documentWarnings"\)/);
-  assert.doesNotMatch(uploadPage, /setTimeout|setInterval/);
+  assert.doesNotMatch(withoutPdfWarmup(uploadPage), /setTimeout|setInterval/);
   assert.doesNotMatch(uploadPage, /<main[^>]*onClick/);
+});
+
+test("camera supports live acquisition and image file fallback", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(
+    new URL("../src/components/CameraCapture.jsx", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(source, /navigator\.mediaDevices\.getUserMedia\(/);
+  assert.match(source, /type="file"/);
+  assert.match(source, /accept="image\/\*"/);
 });

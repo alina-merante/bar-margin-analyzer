@@ -309,6 +309,9 @@ def test_csrf_rotation_logout_revocation_and_idempotent_expired_logout(
     assert login_response.status_code == 200
     old_csrf = login_response.json()["csrf_token"]
 
+    # Simula la perdita del cookie CSRF: il token deve essere rigenerato.
+    client.cookies.delete("barmanager_csrf")
+
     refreshed_csrf_response = client.get("/auth/csrf")
     assert refreshed_csrf_response.status_code == 200
     fresh_csrf = refreshed_csrf_response.json()["csrf_token"]
@@ -682,10 +685,10 @@ def test_login_from_second_tab_with_existing_session(auth_test_environment):
 
 
 
-def test_multitab_session_csrf_rotation_invalidates_stale_token(
+def test_multitab_session_csrf_reuses_valid_token(
     auth_test_environment,
 ):
-    """Verify stale CSRF rejection after another tab rotates the token."""
+    """Verify that another tab preserves the valid session CSRF token."""
     client, _engine, factory = auth_test_environment
     create_owner(factory)
 
@@ -698,16 +701,16 @@ def test_multitab_session_csrf_rotation_invalidates_stale_token(
     assert second_response.status_code == 200
 
     second_token = second_response.json()["csrf_token"]
-    assert second_token != first_token
+    assert second_token == first_token
 
-    stale_request = client.post(
+    first_tab_request = client.post(
         "/protected",
         headers={
             "Origin": ALLOWED_ORIGIN,
             "X-CSRF-Token": first_token,
         },
     )
-    assert stale_request.status_code == 403
+    assert first_tab_request.status_code == 200
 
     fresh_request = client.post(
         "/protected",
@@ -1003,7 +1006,11 @@ def test_bound_csrf_rejects_previous_session_without_rotation(
     )
 
     assert valid.status_code == 200
-    assert valid.json()["csrf_token"] != original_cookie
+    assert valid.json()["csrf_token"] == original_cookie
+
+    with factory() as db:
+        session = db.get(AuthSession, current["session_id"])
+        assert session.csrf_token_hash == token_hash(original_cookie)
 
 
 def test_bound_logout_cannot_revoke_replacement_session(
@@ -1141,3 +1148,39 @@ def test_bound_csrf_rejects_expired_session(
         assert expired.status_code == 401
         assert "csrf_token" not in expired.json()
         assert "set-cookie" not in expired.headers
+
+
+def test_csrf_is_stable_across_browser_tabs(auth_test_environment):
+    client, _engine, test_sessionmaker = auth_test_environment
+    create_owner(test_sessionmaker)
+
+    response = login(client, csrf_for_login(client))
+    assert response.status_code == 200
+    tab_a_token = response.json()["csrf_token"]
+
+    # Una seconda scheda inizializza la stessa sessione.
+    response = client.get("/auth/csrf")
+    assert response.status_code == 200
+    tab_b_token = response.json()["csrf_token"]
+
+    assert tab_a_token == tab_b_token
+
+    # Entrambe le schede possono eseguire operazioni protette.
+    for token in (tab_a_token, tab_b_token, tab_a_token):
+        response = client.post(
+            "/protected",
+            headers={
+                "Origin": ALLOWED_ORIGIN,
+                "X-CSRF-Token": token,
+            },
+        )
+        assert response.status_code == 200
+
+    # Un token non valido deve continuare a essere rifiutato.
+    assert client.post(
+        "/protected",
+        headers={
+            "Origin": ALLOWED_ORIGIN,
+            "X-CSRF-Token": "invalid",
+        },
+    ).status_code == 403

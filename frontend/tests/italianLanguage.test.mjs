@@ -102,7 +102,7 @@ test("upload page does not contain mixed English-Italian text", async () => {
 
   // Should contain Italian UI labels
   assert.ok(
-    html.includes("Carica Documenti") || html.includes("Carica file"),
+    html.includes("Carica documenti") || html.includes("Carica file"),
     "Upload page should contain Italian labels"
   );
 });

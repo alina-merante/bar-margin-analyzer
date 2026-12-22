@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y \
     tesseract-ocr \
     tesseract-ocr-ita \
     poppler-utils \
+    util-linux \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

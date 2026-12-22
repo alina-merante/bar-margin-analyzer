@@ -7,7 +7,7 @@ const VARIANT_ICONS = {
 };
 
 export function attachAlertDismissalHandlers(element, eventTarget, onClose) {
-  function handlePointerDown(event) {
+  function handleClick(event) {
     if (!element.contains(event.target)) onClose();
   }
 
@@ -15,11 +15,11 @@ export function attachAlertDismissalHandlers(element, eventTarget, onClose) {
     if (event.key === "Escape") onClose();
   }
 
-  eventTarget.addEventListener("pointerdown", handlePointerDown);
+  eventTarget.addEventListener("click", handleClick);
   eventTarget.addEventListener("keydown", handleKeyDown);
 
   return () => {
-    eventTarget.removeEventListener("pointerdown", handlePointerDown);
+    eventTarget.removeEventListener("click", handleClick);
     eventTarget.removeEventListener("keydown", handleKeyDown);
   };
 }

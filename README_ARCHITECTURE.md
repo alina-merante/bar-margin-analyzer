@@ -93,14 +93,88 @@ scripts/verify-clean-bootstrap.sh
 - I campi principali sono data, descrizione, importo, controparte, categoria e
   `document_id`, FK nullable verso `Document.id`.
 - Le regole sono applicate durante `/imports/bank-csv`.
-- Quando la richiesta include il mese del documento, il CSV viene validato
+- Formati supportati: `.csv`, `.xlsx` (openpyxl) e `.xls` (xlrd). Tutti
+  richiedono le intestazioni `date`, `description` e `amount`; per Excel le
+  intestazioni non distinguono maiuscole e minuscole, le colonne aggiuntive sono
+  ignorate e i file con più fogli contenenti dati sono rifiutati. `date` è una
+  data Excel nativa o testo `YYYY-MM-DD`; `amount` è un numero con al più due
+  decimali, positivo o negativo.
+- I file Excel non eseguono macro né formule: sono letti soltanto i valori
+  salvati nel file e le formule senza valore, i valori di errore, i file
+  corrotti e i file oltre 5 MB, 5000 righe di dati o 20000 righe del foglio sono
+  rifiutati. defusedxml protegge openpyxl dalle espansioni di entità XML.
+- Le dipendenze backend `openpyxl==3.1.5`, `xlrd==2.0.2` e `defusedxml==0.7.1`
+  sono in `backend/requirements.txt`.
+- Il file Excel originale è archiviato come documento `bank` con estensione e
+  tipo `XLSX` o `XLS`; l'anteprima tabellare è fornita da
+  `GET /documents/{document_id}/table-preview`.
+- Quando la richiesta include il mese del documento, il file viene validato
   interamente prima di creare il documento. Document e nuove Transaction sono
   persistiti con un unico commit; in caso di errore il rollback non lascia
-  Document o Transaction parziali.
+  Document, file archiviati o Transaction parziali.
+- Il mese del documento è quello delle righe, se tutte appartengono allo
+  stesso mese, altrimenti il mese richiesto.
+- Il periodo originale dei documenti bancari è conservato nei campi nullable
+  `period_start` e `period_end`, introdotti dalla migrazione Alembic
+  `20261209_0018_add_document_period.py`.
+- Il periodo è calcolato prima della deduplicazione, così l'archivio mostra
+  le date originali anche quando alcuni o tutti i movimenti sono già presenti.
+- Per i documenti preesistenti senza periodo memorizzato rimane disponibile
+  il fallback basato sui movimenti associati.
+- L'anteprima tabellare mostra tutte le righe del documento originale,
+  comprese quelle escluse dall'importazione perché duplicate.
+- I movimenti importati da CSV, XLS e XLSX utilizzano la stessa logica
+  di riconciliazione bancaria, pagamento totale e parziale delle fatture.
 - La deduplicazione confronta data, descrizione, importo e controparte; le righe
   già importate vengono saltate.
 - L'import crea movimenti `Transaction`; non crea automaticamente `Payment` e
   non produce costi nel P&L.
+
+#### Lettura degli estratti conto PDF (servizi backend, senza endpoint)
+
+Sono disponibili soltanto i servizi di estrazione e interpretazione dei PDF
+nativi; non sono ancora collegati ad API, interfaccia, archivio o database e
+non registrano alcun movimento.
+
+- `app/services/bank_pdf_text.py`: valida il PDF e, con `pdfinfo` e
+  `pdftotext -bbox` e `pdfimages -list` (Poppler), restituisce le parole
+  con coordinate per pagina. L'XML viene validato tramite defusedxml.
+  Le pagine con testo insufficiente o superficie raster significativa
+  (soglia euristica del 15%) sono segnate `needs_ocr`.
+  L'OCR bancario non è ancora implementato.
+  I processi sono avviati senza shell, su file temporanei privati,
+  con timeout, limite di output e memoria virtuale tramite prlimit.
+  Il testo dei documenti non viene scritto nei log.
+- `app/services/bank_statement_parser.py`: interpreta le pagine
+  (`PageContent`, indipendenti dalla sorgente del testo) in movimenti con
+  importo `Decimal` con segno, pagina, coordinate, campi da verificare, righe non
+  valide, saldi, quadratura e completezza. Non assume un layout unico, non
+  corregge in silenzio i dati ambigui e non elimina i movimenti identici.
+  Conserva le righe riconosciute come possibili movimenti non interpretabili.
+  Segnala importi e date valuta ambigui, segni non verificabili, saldi
+  contrastanti e associazioni incerte tra righe consecutive.
+- `app/services/bank_statement_common.py`: `StatementLimits`, tipi ed errori
+  condivisi. Limiti predefiniti: 20 MiB, 30 pagine, 5000 movimenti,
+  300000 parole, 30 s, 32 MiB di output e 512 MiB di memoria virtuale
+  per processo Poppler. Sono modificabili con le variabili
+  `BANK_STATEMENT_MAX_PDF_BYTES`, `BANK_STATEMENT_MAX_PAGES`,
+  `BANK_STATEMENT_MAX_TRANSACTIONS`, `BANK_STATEMENT_MAX_WORDS`,
+  `BANK_STATEMENT_TOOL_TIMEOUT_SECONDS`, `BANK_STATEMENT_MAX_TOOL_OUTPUT_BYTES`
+  `BANK_STATEMENT_MAX_TOOL_MEMORY_BYTES`
+  e `BANK_STATEMENT_MIN_PAGE_TEXT_CHARS`.
+  Il Dockerfile include util-linux per garantire la disponibilità di prlimit.
+  Il limite per processo non sostituisce il futuro controllo della concorrenza.
+- I test usano solo PDF sintetici generati con pdf-lib
+  (`backend/tests/fixtures/bank_pdf/generate_pdfs.mjs`, richiede Node.js e
+  `frontend/node_modules`): `test_bank_pdf_text.py` e
+  `test_bank_statement_parser.py`, `test_bank_statement_review.py`
+  e `test_bank_pdf_*_review.py`.
+- Validazione fase 1: 161 test specifici superati; suite backend completa
+  con 756 test superati e 5 skipped. Build Docker isolata riuscita
+  e disponibilità di Poppler con prlimit verificata.
+- Restano da implementare persistenza delle bozze, API, revisione manuale,
+  OCR bancario e integrazione con la deduplicazione.
+  La compatibilità con estratti conto reali deve ancora essere validata.
 
 ### Chiusure di cassa
 
@@ -229,6 +303,26 @@ Endpoint di riconciliazione:
 
 Un Payment manuale mantiene `transaction_id = NULL`, anche dopo essere stato
 collegato a una fattura tramite il flusso manuale esistente.
+
+#### Presentazione e filtri delle fatture
+
+- La visualizzazione si adatta alla larghezza del
+  contenitore: tabella oppure righe espandibili.
+- Sono disponibili i filtri Tutte, Pagate, Da pagare,
+  Scadute e Arretrati.
+- I contatori degli stati tengono conto della categoria
+  selezionata e della ricerca per fornitore.
+- Il cambio di stato mantiene la categoria selezionata.
+- Gli arretrati riguardano le fatture scadute e non
+  saldate dei mesi precedenti dell'anno selezionato.
+- La paginazione mostra fino a 10 fatture per pagina.
+- I KPI economici mantengono il riferimento mensile,
+  indipendentemente dal filtro categoria.
+- Le azioni Visualizza, Abbina pagamento, Gestisci
+  pagamenti ed Elimina rispettano le condizioni
+  funzionali esistenti.
+
+La validazione funzionale dedicata rimane da completare.
 
 ### Analytics
 
@@ -398,3 +492,79 @@ errori e tentativi di ricaricamento.
 
 I test backend sono in
 `backend/tests/test_cash_closure_annulment.py`.
+
+### Bank import — Phase 2: occurrence-based deduplication
+
+Bank transaction imports now preserve legitimate identical movements
+by comparing incoming occurrences against existing transaction counts.
+
+- Existing tenant-scoped transaction identity is preserved.
+- Only occurrences exceeding the existing count are imported.
+- Existing transactions and document associations remain unchanged.
+- No database schema changes or migrations are required.
+- Existing transaction rollback and tenant isolation are preserved.
+- Concurrent API imports were tested using an isolated PostgreSQL 16 database.
+
+Validation:
+- Targeted regression: 141 passed.
+- PostgreSQL concurrent import test: 1 passed.
+- Full backend regression: 679 passed, 6 skipped.
+
+Remaining limitations:
+- Identical movements from different bank accounts or partially overlapping
+  statements cannot always be distinguished using the current identity.
+- Ambiguous matches require explicit human review in the future PDF/OCR workflow.
+- The concurrent API test does not cover every possible transaction interleaving.
+
+### Bank import — Phase 3: persistent drafts and review API
+
+Implemented on the independent branch `feature/bank-pdf-ocr`.
+
+- Persistent bank import drafts and editable review rows.
+- Original PDF preservation and SHA-256 duplicate detection per tenant.
+- Draft lifecycle: pending, confirmed, discarded; failed reserved.
+- Explicit human confirmation before importing transactions.
+- Version checks to prevent stale modifications.
+- Preservation of original extracted values and soft-deleted rows.
+- Duplicate candidate review with explicit forced-import decisions.
+- Shared balance calculation service, independent of document format.
+- Live reconciliation of opening balance, closing balance,
+  debit/credit totals and running balances.
+- Incomplete calculations are not exposed as definitive results.
+- Balance mismatches require explicit acknowledgement and a mandatory
+  reason, recorded with the authorizing user and timestamp.
+- Original running-balance anomalies cannot be silently ignored
+  when structural changes prevent recalculation.
+- Missing declared balances do not prevent manual confirmation.
+- Incomplete mandatory fields and required OCR block confirmation.
+- Tenant isolation, granular permissions and CSRF protection.
+- Protected original downloads and immediate permission revocation.
+- Generic document deletion and direct CSV attachment cannot bypass
+  the dedicated bank review workflow.
+- Atomic confirmation and upload rollback, including file cleanup.
+
+Migration:
+`20261210_0019_add_bank_import_drafts.py`
+
+The migration adds two tables without modifying existing tables.
+Its downgrade is blocked when bank import drafts exist.
+
+Validation (2026-12-11):
+- Targeted regression: 165 passed.
+- Full backend regression: 762 passed, 6 skipped.
+- PostgreSQL 16 isolated migration upgrade: passed.
+- Downgrade protection with persisted draft and row: passed.
+- Data preservation after rejected downgrade: passed.
+
+Remaining work and limitations:
+- Frontend review workflow and responsive interface.
+- Local OCR fallback for scanned PDFs and photographs.
+- Validation against heterogeneous real bank statements.
+- Running-balance verification may become unavailable after
+  structural changes; direction inference remains heuristic.
+- Extension of the shared balance service to CSV and Excel.
+- Final integration with `feature/responsive-ui`, including
+  reconciliation of the independent Alembic migration heads.
+- End-to-end and final integrated regression testing.
+
+The PWA database has not been migrated for this feature.

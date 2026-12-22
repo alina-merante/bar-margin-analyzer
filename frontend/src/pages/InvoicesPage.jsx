@@ -1,9 +1,12 @@
+import { useDelayedLoading } from "../components/useDelayedLoading";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import AlertBanner from "../components/AlertBanner.jsx";
 import CameraCapture from "../components/CameraCapture.jsx";
+import { useModalFocus } from "../components/useModalFocus.js";
 import { useProtectedFiles } from "../ApiContext";
+import CashDocumentViewer from "../components/CashDocumentViewer";
 import {
   getCalendarDate,
   getInvoiceDateStatus,
@@ -17,8 +20,7 @@ import {
 import {
   countInvoicesByCategory,
   filterInvoiceList,
-  mergeUniqueInvoices,
-} from "../invoiceCollections";
+  } from "../invoiceCollections";
 import { extractApiErrorMessage } from "../apiErrors";
 import { validateInvoiceAmounts, validateInvoiceDates } from "../invoiceValidation";
 
@@ -26,6 +28,7 @@ function formatEuro(value) {
   return new Intl.NumberFormat("it-IT", {
     style: "currency",
     currency: "EUR",
+    useGrouping: "always",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number(value) || 0);
@@ -221,6 +224,10 @@ export default function InvoicesPage({
   const [categoryFilter, setCategoryFilter] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [invoiceToDelete, setInvoiceToDelete] = useState(null);
+  const [invoiceDeleting, setInvoiceDeleting] = useState(false);
+  const [deleteModalError, setDeleteModalError] = useState("");
+
   const invoicePreviewRef = useRef(null);
   const [reconciliationInvoice, setReconciliationInvoice] = useState(null);
   const [reconciliationData, setReconciliationData] = useState(null);
@@ -244,6 +251,23 @@ export default function InvoicesPage({
   const categoryPopoverRef = useRef(null);
   const invoiceTableRef = useRef(null);
 
+  const activeInvoiceModal = invoiceToDelete
+    ? ".invoice-delete-modal"
+    : reconciliationInvoice
+      ? ".invoice-association-modal"
+      : paymentsInvoice
+        ? ".invoice-reconciliation-modal:not(.invoice-association-modal)"
+        : selectedInvoice
+          ? (/\.(jpg|jpeg|png|webp|pdf)($|[?#])/i.test(getInvoiceDocumentUrl(selectedInvoice))
+              ? null
+              : ".invoice-preview-modal.only-document")
+          : manualOpen
+            ? ".invoice-manual-modal"
+            : null;
+
+  useModalFocus(activeInvoiceModal);
+  useModalFocus(paymentToUnlink ? ".invoice-unlink-confirm" : null);
+
   const [searchParams, setSearchParams] = useSearchParams();
 
 useEffect(() => {
@@ -257,6 +281,10 @@ useEffect(() => {
 
   useEffect(() => {
     if (!selectedInvoice) return undefined;
+
+    if (/\.(jpg|jpeg|png|webp|pdf)($|[?#])/i.test(
+      getInvoiceDocumentUrl(selectedInvoice)
+    )) return undefined;
 
     function handlePreviewPointerDown(event) {
       if (!invoicePreviewRef.current?.contains(event.target)) {
@@ -331,22 +359,40 @@ useEffect(() => {
   }
 
   async function openReconciliation(invoice) {
+    if (reconciliationLoading || unlinkSaving || paymentsLoading) return;
+
     const requestId = reconciliationRequestRef.current + 1;
     reconciliationRequestRef.current = requestId;
-    setReconciliationInvoice(invoice);
-    setReconciliationData(null);
-    setCandidateToConfirm(null);
-    setReconciliationError("");
+    const paymentsRequestId = paymentsRequestRef.current;
+
     setReconciliationLoading(true);
 
     try {
       const result = await handleLoadTransactionCandidates(invoice.id);
-      if (reconciliationRequestRef.current === requestId) {
-        setReconciliationData(result);
-      }
+
+      if (
+        reconciliationRequestRef.current !== requestId ||
+        paymentsRequestRef.current !== paymentsRequestId
+      ) return;
+
+      setReconciliationData(result);
+      setCandidateToConfirm(null);
+      setReconciliationError("");
+      closePaymentsManager();
+      setReconciliationInvoice(invoice);
+
     } catch (error) {
-      if (reconciliationRequestRef.current === requestId) {
-        setReconciliationError(error.message || "Impossibile caricare i movimenti candidati.");
+      if (
+        reconciliationRequestRef.current === requestId &&
+        paymentsRequestRef.current === paymentsRequestId
+      ) {
+        setReconciliationData(null);
+        setCandidateToConfirm(null);
+        setReconciliationError(
+          error.message || "Impossibile caricare i movimenti candidati."
+        );
+        closePaymentsManager();
+        setReconciliationInvoice(invoice);
       }
     } finally {
       if (reconciliationRequestRef.current === requestId) {
@@ -356,30 +402,44 @@ useEffect(() => {
   }
 
   async function openPaymentsManager(invoice) {
+    if (paymentsLoading) return;
+
     const requestId = paymentsRequestRef.current + 1;
     paymentsRequestRef.current = requestId;
-    setPaymentsInvoice(invoice);
-    setPaymentsData(null);
+
+    setPaymentsLoading(true);
     setPaymentsError("");
     setPaymentToUnlink(null);
     setUnlinkError("");
     setUnlinkSuccess("");
-    setPaymentsLoading(true);
 
     try {
       const result = await handleLoadInvoicePayments(invoice.id);
-      if (paymentsRequestRef.current === requestId) setPaymentsData(result);
+
+      if (paymentsRequestRef.current !== requestId) return;
+
+      setPaymentsData(result);
+      setPaymentsInvoice(invoice);
+
     } catch (error) {
-      if (paymentsRequestRef.current === requestId) {
-        setPaymentsError(error.message || "Impossibile caricare i pagamenti.");
-      }
+      if (paymentsRequestRef.current !== requestId) return;
+
+      setPaymentsData(null);
+      setPaymentsError(
+        error.message || "Impossibile caricare i pagamenti."
+      );
+      setPaymentsInvoice(invoice);
+
     } finally {
-      if (paymentsRequestRef.current === requestId) setPaymentsLoading(false);
+      if (paymentsRequestRef.current === requestId) {
+        setPaymentsLoading(false);
+      }
     }
   }
 
   async function confirmUnlinkPayment() {
-    if (!paymentsInvoice || !paymentToUnlink || unlinkSaving) return;
+    if (!paymentsInvoice || !paymentToUnlink || unlinkSaving ||
+        reconciliationLoading || paymentsLoading) return;
 
     const invoiceId = paymentsInvoice.id;
     const requestId = paymentsRequestRef.current;
@@ -389,13 +449,19 @@ useEffect(() => {
     try {
       await handleUnlinkInvoicePayment(invoiceId, paymentToUnlink.link_id);
       if (paymentsRequestRef.current !== requestId) return;
+      try {
+        const updated = await handleLoadInvoicePayments(invoiceId);
+        if (paymentsRequestRef.current !== requestId) return;
+        setPaymentsData(updated);
+        setPaymentsError("");
+      } catch {
+        setPaymentsData(null);
+        setPaymentsError(
+          "Pagamento scollegato, ma aggiornamento non riuscito. Riapri i pagamenti."
+        );
+      }
       setPaymentToUnlink(null);
       setUnlinkSuccess("Pagamento scollegato dalla fattura.");
-      try {
-        setPaymentsData(await handleLoadInvoicePayments(invoiceId));
-      } catch (error) {
-        setPaymentsError(error.message || "Impossibile aggiornare i pagamenti.");
-      }
     } catch (error) {
       if (paymentsRequestRef.current === requestId) {
         setUnlinkError(error.message || "Scollegamento non riuscito.");
@@ -448,15 +514,27 @@ useEffect(() => {
   }
 
   async function confirmReconciliation() {
-    if (!reconciliationInvoice || !candidateToConfirm || reconciliationSaving) return;
+    if (!reconciliationInvoice || !candidateToConfirm ||
+        reconciliationSaving || paymentsLoading) return;
+
+    const invoice = reconciliationInvoice;
 
     setReconciliationSaving(true);
     setReconciliationError("");
+
     try {
-      await handleReconcileTransaction(reconciliationInvoice.id, candidateToConfirm.id);
+      await handleReconcileTransaction(
+        invoice.id, candidateToConfirm.id
+      );
+
+      // Mantiene aperta la conferma fino al termine del refresh.
+      await openPaymentsManager(invoice);
       dismissReconciliation();
+
     } catch (error) {
-      setReconciliationError(error.message || "Riconciliazione non riuscita.");
+      setReconciliationError(
+        error.message || "Riconciliazione non riuscita."
+      );
     } finally {
       setReconciliationSaving(false);
     }
@@ -488,6 +566,7 @@ useEffect(() => {
   }
 
   async function submitManualInvoice() {
+    if (manualSaving) return;
     if (!manualForm.issue_date.trim()) {
       setManualError("Inserisci una data fattura valida con anno a quattro cifre.");
       return;
@@ -627,7 +706,36 @@ useEffect(() => {
       .sort((a, b) => a.localeCompare(b, "it"));
   }, [invoiceCategories]);
 
-  const allVisibleInvoices = mergeUniqueInvoices(currentMonthInvoices, arrearsInvoices);
+  // Contatori dei filtri: categoria e fornitore,
+  // indipendenti dallo stato attualmente selezionato.
+  const countForStatus = (source, status) =>
+    filterInvoiceList(source, {
+      supplierSearch,
+      statusFilter: status,
+      categoryFilter,
+      month,
+      today,
+      categoryForInvoice: (invoice) =>
+        getCategoryLabel(invoice, knownCategoryNames),
+    }).length;
+
+  const statusCounts = {
+    all: countForStatus(currentMonthInvoices, "all"),
+    paid: countForStatus(currentMonthInvoices, "paid"),
+    due: countForStatus(currentMonthInvoices, "due"),
+    overdue: countForStatus(currentMonthInvoices, "overdue"),
+    arrears: countForStatus(arrearsInvoices, "year-overdue"),
+  };
+
+  const allVisibleInvoices = filterInvoiceList(invoicesForView, {
+    supplierSearch,
+    statusFilter,
+    categoryFilter: "",
+    month,
+    today,
+    categoryForInvoice: (invoice) =>
+      getCategoryLabel(invoice, knownCategoryNames),
+  });
 
   const categoryOptions = useMemo(() => {
     const counts = new Map();
@@ -665,7 +773,6 @@ useEffect(() => {
     return categoryOptions.find((category) => category.label === categoryFilter) || null;
   }, [categoryOptions, categoryFilter]);
 
-  const invoiceSearchScope = invoicesForView;
 
   const filteredInvoices = filterInvoiceList(invoicesForView, {
       supplierSearch,
@@ -676,13 +783,100 @@ useEffect(() => {
       categoryForInvoice: (invoice) => getCategoryLabel(invoice, knownCategoryNames),
     });
 
+
+  const pageSize = 10;
+  const [invoicePage, setInvoicePage] = useState(1);
+
+  useEffect(() => {
+    setInvoicePage(1);
+  }, [month, supplierSearch, statusFilter, categoryFilter]);
+
+  const totalPages = Math.max(
+    1, Math.ceil(filteredInvoices.length / pageSize)
+  );
+
+  const currentPage = Math.min(invoicePage, totalPages);
+
+  useEffect(() => {
+    setInvoicePage(page => Math.min(page, totalPages));
+  }, [totalPages]);
+
+  const pageStart = (currentPage - 1) * pageSize;
+  const paginatedInvoices = filteredInvoices.slice(
+    pageStart, pageStart + pageSize
+  );
+
+  const firstPageNumber = Math.max(
+    1, Math.min(currentPage - 2, totalPages - 4)
+  );
+
+  const pageNumbers = Array.from(
+    { length: Math.min(5, totalPages) },
+    (_, index) => firstPageNumber + index
+  );
+
+  function changeInvoicePage(page) {
+    setInvoicePage(Math.max(1, Math.min(page, totalPages)));
+    scrollToInvoicesTable();
+  }
+
   const selectedInvoiceRawUrl = getInvoiceDocumentUrl(selectedInvoice);
-  const protectedInvoice = useProtectedFiles([selectedInvoiceRawUrl]);
+  const useSharedDocumentViewer =
+    /\.(jpg|jpeg|png|webp|pdf)($|[?#])/i.test(selectedInvoiceRawUrl);
+
+  const protectedInvoice = useProtectedFiles([
+    useSharedDocumentViewer ? null : selectedInvoiceRawUrl
+  ]);
   const selectedInvoiceDocumentUrl = protectedInvoice.urls[0];
-  const selectedInvoiceIsImage = /\.(jpg|jpeg|png|webp)($|[?#])/i.test(selectedInvoiceRawUrl);
+
+  const showInvoiceLoading = useDelayedLoading(
+    protectedInvoice.loading, selectedInvoiceRawUrl
+  );
+
+  const showPaymentsLoading = useDelayedLoading(paymentsLoading);
+  const showReconciliationLoading = useDelayedLoading(reconciliationLoading);
+  const showManualSaving = useDelayedLoading(manualSaving);
+  const showInvoiceDeleting = useDelayedLoading(invoiceDeleting);
+  const showUnlinkSaving = useDelayedLoading(unlinkSaving);
+  const showReconciliationSaving = useDelayedLoading(reconciliationSaving);
+  const selectedInvoiceIsImage = /\.(jpg|jpeg|png|webp|pdf)($|[?#])/i.test(selectedInvoiceRawUrl);
   const selectedInvoicePreviewUrl = selectedInvoiceDocumentUrl && /\.pdf$/i.test(selectedInvoiceRawUrl)
     ? `${selectedInvoiceDocumentUrl}#toolbar=0&navpanes=0&scrollbar=1&view=FitH`
     : selectedInvoiceDocumentUrl;
+
+  const [decodedInvoiceUrl, setDecodedInvoiceUrl] = useState(null);
+
+  useEffect(() => {
+    if (!selectedInvoiceDocumentUrl || !selectedInvoiceIsImage) return;
+
+    let active = true;
+    const image = new Image();
+    image.src = selectedInvoiceDocumentUrl;
+
+    image.decode().then(
+      () => {
+        if (active) setDecodedInvoiceUrl(selectedInvoiceDocumentUrl);
+      },
+      () => {
+        if (active) setDecodedInvoiceUrl(selectedInvoiceDocumentUrl);
+      }
+    );
+
+    return () => {
+      active = false;
+    };
+  }, [selectedInvoiceDocumentUrl, selectedInvoiceIsImage]);
+
+  const invoicePreviewReady =
+    !selectedInvoiceRawUrl ||
+    (!protectedInvoice.loading && (
+      Boolean(protectedInvoice.error) ||
+      Boolean(selectedInvoiceDocumentUrl && (
+        !selectedInvoiceIsImage ||
+        decodedInvoiceUrl === selectedInvoiceDocumentUrl
+      ))
+    ));
+
 
   return (
     <main className="main invoices-dashboard-page">
@@ -691,7 +885,7 @@ useEffect(() => {
           <h1 className="invoices-dashboard-title">Fatture 🧾</h1>
           <p className="invoices-dashboard-subtitle">
             {statusFilter === "year-overdue" ? (
-              `Arretrati ${selectedYear} · ${arrearsInvoices.length} fatture`
+              `Arretrati ${selectedYear} · ${statusCounts.arrears} fatture`
             ) : (
               formatMonthHuman(month)
             )}
@@ -709,7 +903,7 @@ useEffect(() => {
 
           <label className="invoice-upload-btn">
             ⬆️ Carica fattura
-            <input
+            <input name="invoice_document"
               type="file"
               accept=".pdf,.jpg,.jpeg,.png,.xml"
               hidden
@@ -791,10 +985,9 @@ useEffect(() => {
           className={`invoice-status-filter ${statusFilter === "all" ? "active" : ""}`}
           onClick={() => {
             setStatusFilter("all");
-            setCategoryFilter("");
           }}
         >
-          Tutte ({currentMonthInvoices.length})
+          Tutte ({statusCounts.all})
         </button>
 
         <button
@@ -802,10 +995,9 @@ useEffect(() => {
           className={`invoice-status-filter ${statusFilter === "paid" ? "active" : ""}`}
           onClick={() => {
             setStatusFilter("paid");
-            setCategoryFilter("");
           }}
         >
-          ✓ Pagate ({monthPaidInvoices.length})
+          Pagate ({statusCounts.paid})
         </button>
 
         <button
@@ -813,10 +1005,9 @@ useEffect(() => {
           className={`invoice-status-filter ${statusFilter === "due" ? "active" : ""}`}
           onClick={() => {
             setStatusFilter("due");
-            setCategoryFilter("");
           }}
         >
-          ⏰ Da pagare ({monthDueInvoices.length})
+          Da pagare ({statusCounts.due})
         </button>
 
         <button
@@ -826,10 +1017,9 @@ useEffect(() => {
           }`}
           onClick={() => {
             setStatusFilter("overdue");
-            setCategoryFilter("");
           }}
         >
-          ✗ Scadute ({monthOverdueInvoices.length})
+          Scadute ({statusCounts.overdue})
         </button>
 
         <div className="invoice-category-filter-bar">
@@ -839,7 +1029,7 @@ useEffect(() => {
               className={`invoice-status-filter invoice-category-dropdown-btn ${categoryDropdownOpen ? "open" : ""}`}
               onClick={() => setCategoryDropdownOpen((open) => !open)}
             >
-              <span className="invoice-category-dropdown-btn-icon">🏷️</span>
+
               <span className="invoice-category-dropdown-btn-label">
                 {selectedCategoryMeta?.label || "Categoria"}
               </span>
@@ -858,7 +1048,7 @@ useEffect(() => {
 
                   <div className="invoice-category-search-wrap">
                     <span>🔍</span>
-                    <input
+                    <input name="invoice_category_search"
                       type="text"
                       value={categorySearch}
                       onChange={(event) => setCategorySearch(event.target.value)}
@@ -868,6 +1058,20 @@ useEffect(() => {
                 </div>
 
                 <div className="invoice-category-grid">
+                  {!categorySearch.trim() && (
+                    <button
+                      type="button"
+                      aria-pressed={!draftCategoryFilter}
+                      className={`invoice-category-card ${!draftCategoryFilter ? "active" : ""}`}
+                      onClick={() => setDraftCategoryFilter("")}
+                    >
+                      <span className="invoice-category-radio" aria-hidden="true" />
+                      <span className="invoice-category-card-name">Tutte le categorie</span>
+                      <span className="invoice-category-card-count">
+                        {allVisibleInvoices.length}
+                      </span>
+                    </button>
+                  )}
                   {filteredCategoryOptions.length ? (
                     filteredCategoryOptions.map((category) => (
                       <button
@@ -879,10 +1083,10 @@ useEffect(() => {
                         }`}
                         onClick={() => setDraftCategoryFilter(category.label)}
                       >
-                        <span className="invoice-category-card-icon">{category.icon}</span>
+                        <span className="invoice-category-radio" aria-hidden="true" />
                         <span className="invoice-category-card-name">{category.label}</span>
                         <span className="invoice-category-card-count">
-                          {category.count} {category.count === 1 ? "fattura" : "fatture"}
+                          {category.count}
                         </span>
                       </button>
                     ))
@@ -925,7 +1129,7 @@ useEffect(() => {
 
           <div className="invoice-search-box">
             🔍
-            <input
+            <input name="invoice_supplier_search"
               value={supplierSearch}
               onChange={(event) => setSupplierSearch(event.target.value)}
               placeholder="Cerca fornitore..."
@@ -940,10 +1144,9 @@ useEffect(() => {
           }`}
           onClick={() => {
             setStatusFilter("year-overdue");
-            setCategoryFilter("");
           }}
         >
-          📅 Arretrati {selectedYear} ({arrearsInvoices.length})
+          Arretrati {selectedYear} ({statusCounts.arrears})
         </button>
 
       </section>
@@ -988,7 +1191,7 @@ useEffect(() => {
         </div>
 
         {filteredInvoices.length ? (
-          filteredInvoices.map((invoice) => {
+          paginatedInvoices.map((invoice) => {
             const status = getInvoiceDateStatus(invoice, today);
             const linkedAmount = Number(invoice.linked_amount) || 0;
             const remainingAmount = getInvoiceRemainingAmount(invoice);
@@ -997,6 +1200,33 @@ useEffect(() => {
 
             return (
               <div className={`invoice-clean-table-row ${status}${urgent ? " urgent" : ""}`} key={invoice.id}>
+                <details className="invoice-mobile-disclosure">
+                  <summary>
+                    <span className="invoice-mobile-info">
+                      <strong>{invoice.supplier || "Fornitore"}</strong>
+                      <small>
+                        {getInvoiceNumberDisplay(invoice.invoice_number)}
+                      </small>
+
+                    </span>
+                    <span className="invoice-mobile-amount">
+                      <strong>{formatEuro(invoice.total)}</strong>
+                      <small className={`invoice-mobile-status ${isPartiallyPaid ? "partial" : status}`}>
+                        {invoice.status === "paid"
+                          ? "Pagata"
+                          : isPartiallyPaid
+                            ? "Parzialmente pagata"
+                            : status === "overdue"
+                            ? "Scaduta"
+                            : urgent
+                              ? "In scadenza"
+                              : "Da pagare"}
+                      </small>
+                    </span>
+                    <span className="invoice-mobile-chevron"
+                          aria-hidden="true">⌄</span>
+                  </summary>
+                </details>
                 <div className="invoice-modern-supplier">{invoice.supplier || "Fornitore"}</div>
 
                 <div className="invoice-modern-number">
@@ -1020,73 +1250,81 @@ useEffect(() => {
                 </div>
 
                 <div className="invoice-modern-category">
-                  {getCategoryIcon(getCategoryLabel(invoice, knownCategoryNames))} {getCategoryLabel(
+                  <span className="invoice-category-tag">{getCategoryLabel(
                     invoice,
                     knownCategoryNames
-                  )}
+                  )}</span>
+                  <span className="invoice-expanded-due">
+                    {status === "overdue" ? "Scaduta il" : "Scadenza:"}{" "}
+                    {formatDate(invoice.due_date)}
+                  </span>
                 </div>
 
                 <div className="invoice-modern-total">
                   <strong>{formatEuro(invoice.total)}</strong>
                 </div>
 
-                <div className="invoice-action-cell">
+                {isPartiallyPaid ? (
+                  <div className="invoice-partial-progress">
+                    <div className="invoice-partial-values">
+                      <div>
+                        <span>Già pagato</span>
+                        <strong>{formatEuro(linkedAmount)}</strong>
+                      </div>
+                      <div>
+                        <span>Da pagare</span>
+                        <strong>{formatEuro(remainingAmount)}</strong>
+                      </div>
+                    </div>
+                    <progress
+                      aria-label="Percentuale fattura pagata"
+                      max={100}
+                      value={Math.min(100, Math.max(0,
+                        linkedAmount / (linkedAmount + remainingAmount) * 100
+                      ))}
+                    />
+                  </div>
+                ) : null}
+
+                <div className="invoice-row-actions invoice-unified-actions">
+                  <div className="invoice-action-cell">
                   <button
                     type="button"
-                    className="invoice-icon-btn"
+                    className="invoice-icon-btn invoice-view-action"
                     onClick={() => setSelectedInvoice(invoice)}
                     title="Visualizza fattura"
                   >
-                    👁️
+                    <svg viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" strokeWidth="1.7"
+                      strokeLinecap="round" strokeLinejoin="round"
+                      aria-hidden="true">
+                      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                    <span>Visualizza</span>
                   </button>
                 </div>
 
                 <div className="invoice-action-cell invoice-payment-cell">
-                  {invoice.status === "paid" ? (
-                    <span className="invoice-payment-paid">✓ Pagata</span>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="invoice-reconcile-btn"
-                        onClick={() => openReconciliation(invoice)}
-                      >
-                        Abbina pagamento
-                      </button>
-                      {isPartiallyPaid ? (
-                        <small className="invoice-payment-summary">
-                          Pagato {formatEuro(linkedAmount)} · Residuo {formatEuro(remainingAmount)}
-                        </small>
-                      ) : null}
-                    </>
-                  )}
-                  {linkedAmount > 0 ? (
-                    <button
-                      type="button"
-                      className="invoice-reconcile-btn invoice-manage-payments-btn"
-                      onClick={() => openPaymentsManager(invoice)}
-                    >
-                      Gestisci pagamenti
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    className="invoice-reconcile-btn invoice-unified-payment-btn"
+                    disabled={paymentsLoading}
+                    aria-busy={paymentsLoading}
+                    onClick={() => openPaymentsManager(invoice)}
+                  >
+                    Pagamenti
+                  </button>
                 </div>
 
                 <div className="invoice-action-cell">
                   <button
                     type="button"
-                    className={`invoice-icon-btn delete ${Number(invoice.linked_amount) > 0 ? "disabled" : ""}`}
+                    className={`invoice-icon-btn invoice-delete-action delete ${Number(invoice.linked_amount) > 0 ? "disabled" : ""}`}
                     disabled={Number(invoice.linked_amount) > 0}
                     onClick={() => {
-                      const invoiceNumber = invoice.invoice_number?.trim() || "non indicato";
-                      const supplier = invoice.supplier?.trim();
-                      const supplierLabel = supplier ? ` Fornitore: ${supplier}.` : "";
-                      if (
-                        window.confirm(
-                          `Vuoi eliminare definitivamente la fattura n. ${invoiceNumber}?${supplierLabel}`
-                        )
-                      ) {
-                        handleDeleteInvoice(invoice.id);
-                      }
+                      setDeleteModalError("");
+                      setInvoiceToDelete(invoice);
                     }}
                     title={
                       Number(invoice.linked_amount) > 0
@@ -1099,22 +1337,168 @@ useEffect(() => {
                         : "Elimina fattura"
                     }
                   >
-                    🗑️
+                    <svg viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" strokeWidth="1.7"
+                      strokeLinecap="round" strokeLinejoin="round"
+                      aria-hidden="true">
+                      <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />
+                    </svg>
+                    <span>Elimina</span>
                   </button>
+                </div>
                 </div>
               </div>
             );
           })
         ) : (
-          <p className="small-muted">Nessuna fattura disponibile con i filtri selezionati.</p>
+          <p className="invoice-list-empty" role="status">
+            Nessuna fattura disponibile.
+          </p>
         )}
 
         {filteredInvoices.length ? (
-          <div className="invoice-table-footer">
-            Mostrate {filteredInvoices.length} di {invoiceSearchScope.length} fatture
+          <div className="invoice-table-footer invoice-pagination">
+            <span className="invoice-pagination-summary" role="status">
+              {pageStart + 1}–{Math.min(pageStart + pageSize, filteredInvoices.length)}
+              {" di "}{filteredInvoices.length} fatture
+            </span>
+
+            {totalPages > 1 && (
+              <nav className="invoice-pagination-controls"
+                   aria-label="Paginazione fatture">
+
+                <button type="button"
+                  aria-label="Pagina precedente"
+                  disabled={currentPage === 1}
+                  onClick={() => changeInvoicePage(currentPage - 1)}>
+                  ‹
+                </button>
+
+                {pageNumbers.map(page => (
+                  <button type="button"
+                    key={page}
+                    aria-label={`Pagina ${page}`}
+                    aria-current={page === currentPage ? "page" : undefined}
+                    className={page === currentPage ? "active" : ""}
+                    onClick={() => changeInvoicePage(page)}>
+                    {page}
+                  </button>
+                ))}
+
+                <button type="button"
+                  aria-label="Pagina successiva"
+                  disabled={currentPage === totalPages}
+                  onClick={() => changeInvoicePage(currentPage + 1)}>
+                  ›
+                </button>
+
+              </nav>
+            )}
           </div>
         ) : null}
       </section>
+
+
+      {invoiceToDelete && (
+        <div className="invoice-delete-backdrop">
+          <section
+            className="invoice-delete-modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="invoice-delete-title"
+            aria-describedby="invoice-delete-warning"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !invoiceDeleting) {
+                setInvoiceToDelete(null);
+              }
+            }}
+          >
+            <header className="invoice-delete-header">
+              <h2 id="invoice-delete-title">Elimina fattura</h2>
+              <button
+                type="button"
+                className="invoice-delete-close"
+                aria-label="Chiudi"
+                disabled={invoiceDeleting}
+                onClick={() => setInvoiceToDelete(null)}
+              >
+                ×
+              </button>
+            </header>
+
+            <div className="invoice-delete-summary">
+              <small>Fornitore</small>
+              <strong>{invoiceToDelete.supplier || "Non indicato"}</strong>
+              <small>Numero fattura</small>
+              <strong>{invoiceToDelete.invoice_number || "Non indicato"}</strong>
+              <small>Importo totale</small>
+              <strong className="invoice-delete-total">
+                {formatEuro(invoiceToDelete.total)}
+              </strong>
+            </div>
+
+            <p id="invoice-delete-warning" className="invoice-delete-warning">
+              L'eliminazione della fattura è definitiva e non può essere annullata.
+            </p>
+
+            {deleteModalError ? (
+              <p className="invoice-reconciliation-error" role="alert">
+                {deleteModalError}
+              </p>
+            ) : null}
+            <div className="invoice-delete-confirm-actions">
+              <button
+                type="button"
+                autoFocus
+                disabled={invoiceDeleting}
+                onClick={() => setInvoiceToDelete(null)}
+              >
+                Annulla
+              </button>
+              <button
+                type="button"
+                className="invoice-delete-confirm-button"
+                disabled={invoiceDeleting}
+                onClick={async () => {
+                  if (invoiceDeleting) return;
+
+                  const invoice = invoices.find(
+                    (item) => item.id === invoiceToDelete.id
+                  );
+
+                  if (!invoice || Number(invoice.linked_amount) > 0) {
+                    setDeleteModalError("La fattura non è eliminabile.");
+                    return;
+                  }
+
+                  setInvoiceDeleting(true);
+                  setDeleteModalError("");
+
+                  try {
+                    const result = await handleDeleteInvoice(invoice.id);
+
+                    if (result === false) {
+                      setDeleteModalError(
+                        "Impossibile eliminare la fattura."
+                      );
+                    } else {
+                      setInvoiceToDelete(null);
+                    }
+                  } catch (error) {
+                    setDeleteModalError(
+                      error.message || "Eliminazione non riuscita."
+                    );
+                  } finally {
+                    setInvoiceDeleting(false);
+                  }
+                }}
+              >
+                {showInvoiceDeleting ? "Eliminazione..." : "Elimina fattura"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {paymentsInvoice ? (
         <div
@@ -1132,8 +1516,8 @@ useEffect(() => {
           >
             <header className="invoice-reconciliation-head">
               <div>
-                <p className="invoice-reconciliation-eyebrow">PAGAMENTI COLLEGATI</p>
-                <h2 id="invoice-payments-title">Gestisci pagamenti</h2>
+
+                <h2 id="invoice-payments-title">Pagamenti fattura</h2>
                 <p>
                   {paymentsInvoice.supplier || "Fornitore"} · Fattura{" "}
                   {getInvoiceNumberDisplay(paymentsInvoice.invoice_number)}
@@ -1160,14 +1544,14 @@ useEffect(() => {
                 <strong>{formatEuro(paymentsData?.linked_amount ?? paymentsInvoice.linked_amount ?? 0)}</strong>
               </div>
               <div>
-                <span>Residuo</span>
+                <span>Da pagare</span>
                 <strong className="invoice-reconciliation-residual">
-                  {formatEuro(paymentsData?.remaining_amount ?? paymentsInvoice.remaining_amount ?? 0)}
+                  {formatEuro(paymentsData?.remaining_amount ?? getInvoiceRemainingAmount(paymentsInvoice))}
                 </strong>
               </div>
             </div>
 
-            {paymentsLoading ? (
+            {showPaymentsLoading ? (
               <p className="invoice-reconciliation-state" role="status">Caricamento pagamenti...</p>
             ) : null}
 
@@ -1180,11 +1564,14 @@ useEffect(() => {
             ) : null}
 
             {!paymentsLoading && !paymentsError && paymentsData?.payments?.length === 0 ? (
-              <p className="invoice-reconciliation-state">Nessun pagamento collegato a questa fattura.</p>
+              <p className="invoice-reconciliation-state">Nessun pagamento registrato.</p>
             ) : null}
 
-            {paymentsData?.payments?.length > 0 ? (
+            {!paymentToUnlink && paymentsData?.payments?.length > 0 ? (
               <div className="invoice-reconciliation-candidates">
+                <h3 className="invoice-payments-section-title">
+                  Pagamenti registrati
+                </h3>
                 {paymentsData.payments.map((payment) => (
                   <article className="invoice-reconciliation-candidate invoice-payment-row" key={payment.link_id}>
                     <div className="invoice-reconciliation-candidate-main">
@@ -1205,14 +1592,14 @@ useEffect(() => {
                       <button
                         type="button"
                         className="invoice-reconciliation-cancel"
-                        disabled={unlinkSaving}
+                        disabled={unlinkSaving || reconciliationLoading || paymentsLoading}
                         onClick={() => {
                           setUnlinkError("");
                           setUnlinkSuccess("");
                           setPaymentToUnlink(payment);
                         }}
                       >
-                        Scollega
+                        Rimuovi associazione
                       </button>
                     </div>
                   </article>
@@ -1220,17 +1607,60 @@ useEffect(() => {
               </div>
             ) : null}
 
+            {!paymentsLoading && !paymentsError &&
+              paymentsData && !paymentToUnlink &&
+              Number(paymentsData.remaining_amount ??
+                getInvoiceRemainingAmount(paymentsInvoice)) > 0 ? (
+                <div className="invoice-add-payment">
+                  <button
+                    type="button"
+                    className="invoice-reconcile-btn"
+                    disabled={unlinkSaving || reconciliationLoading}
+                    aria-busy={reconciliationLoading}
+                    onClick={() => openReconciliation(paymentsInvoice)}
+                  >
+                    {showReconciliationLoading
+                      ? "Caricamento movimenti..."
+                      : "+ Associa un pagamento"}
+                  </button>
+                  <small>
+                    Seleziona un movimento bancario già registrato.
+                  </small>
+                </div>
+            ) : null}
+
             {paymentToUnlink ? (
-              <div className="invoice-reconciliation-confirm" role="group" aria-labelledby="invoice-unlink-confirm-title">
-                <h3 id="invoice-unlink-confirm-title">Conferma scollegamento</h3>
-                <p>
-                  Scollegare il pagamento di <strong>{paymentToUnlink.counterparty || "controparte non indicata"}</strong>
-                  {" "}del{" "}
-                  {paymentToUnlink.date ? new Date(`${paymentToUnlink.date}T00:00:00`).toLocaleDateString("it-IT") : "—"}
-                  {" "}di <strong>{formatEuro(paymentToUnlink.amount)}</strong>? La fattura potrebbe tornare da pagare.
+              <div className="invoice-reconciliation-confirm invoice-unlink-confirm" role="group" aria-labelledby="invoice-unlink-confirm-title">
+                <h3 id="invoice-unlink-confirm-title">Conferma rimozione</h3>
+
+                <div className="invoice-unlink-selected">
+                  <small>Pagamento selezionato</small>
+                  <strong>{paymentToUnlink.counterparty || "Controparte non indicata"}</strong>
+                  <small>
+                    {paymentToUnlink.date ? new Date(`${paymentToUnlink.date}T00:00:00`).toLocaleDateString("it-IT") : "—"}
+                  </small>
+                </div>
+
+                <div className="invoice-unlink-amounts">
+                  <div>
+                    <span>Importo da scollegare</span>
+                    <strong>{formatEuro(paymentToUnlink.amount)}</strong>
+                  </div>
+                  <div>
+                    <span>Nuovo residuo</span>
+                    <strong>
+                      {formatEuro(
+                        (Number(paymentsData?.remaining_amount ?? getInvoiceRemainingAmount(paymentsInvoice)) || 0)
+                        + (Number(paymentToUnlink.amount) || 0)
+                      )}
+                    </strong>
+                  </div>
+                </div>
+
+                <p className="invoice-unlink-notice">
                   {paymentToUnlink.source === "bank"
-                    ? " Il movimento bancario resterà registrato e potrà essere abbinato di nuovo."
-                    : " Il pagamento manuale resterà registrato."}
+                    ? "Il movimento bancario resterà registrato e potrà essere associato nuovamente."
+                    : "Il pagamento manuale resterà registrato."}
                 </p>
                 {unlinkError ? (
                   <p className="invoice-reconciliation-error" role="alert">{unlinkError}</p>
@@ -1253,7 +1683,7 @@ useEffect(() => {
                     onClick={confirmUnlinkPayment}
                     disabled={unlinkSaving}
                   >
-                    {unlinkSaving ? "Scollegamento..." : "Conferma scollegamento"}
+                    {showUnlinkSaving ? "Scollegamento..." : "Conferma rimozione"}
                   </button>
                 </div>
               </div>
@@ -1271,16 +1701,19 @@ useEffect(() => {
           }}
         >
           <section
-            className="invoice-reconciliation-modal"
+            className="invoice-reconciliation-modal invoice-association-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="invoice-reconciliation-title"
           >
             <header className="invoice-reconciliation-head">
               <div>
-                <p className="invoice-reconciliation-eyebrow">RICONCILIAZIONE BANCARIA</p>
-                <h2 id="invoice-reconciliation-title">Abbina pagamento</h2>
-                <p>Seleziona un movimento e conferma l’abbinamento alla fattura.</p>
+
+                <h2 id="invoice-reconciliation-title">Associa pagamento</h2>
+                <p>
+                  {reconciliationInvoice.supplier || "Fornitore"} · Fattura{" "}
+                  {getInvoiceNumberDisplay(reconciliationInvoice.invoice_number)}
+                </p>
               </div>
               <button
                 type="button"
@@ -1294,14 +1727,7 @@ useEffect(() => {
             </header>
 
             <div className="invoice-reconciliation-summary">
-              <div>
-                <span>Fornitore</span>
-                <strong>{reconciliationInvoice.supplier || "Fornitore"}</strong>
-              </div>
-              <div>
-                <span>Fattura</span>
-                <strong>{getInvoiceNumberDisplay(reconciliationInvoice.invoice_number)}</strong>
-              </div>
+
               <div>
                 <span>Totale</span>
                 <strong>{formatEuro(reconciliationInvoice.total)}</strong>
@@ -1313,14 +1739,62 @@ useEffect(() => {
                 </strong>
               </div>
               <div>
-                <span>Residuo</span>
+                <span>Da pagare</span>
                 <strong className="invoice-reconciliation-residual">
-                  {formatEuro(reconciliationData?.remaining_amount ?? reconciliationInvoice.remaining_amount ?? 0)}
+                  {formatEuro(reconciliationData?.remaining_amount ?? getInvoiceRemainingAmount(reconciliationInvoice))}
                 </strong>
               </div>
             </div>
 
-            {reconciliationLoading ? (
+            <button
+              type="button"
+              className="invoice-reconciliation-cancel invoice-payments-back"
+              disabled={reconciliationSaving || paymentsLoading}
+              aria-busy={paymentsLoading}
+              onClick={async () => {
+                if (paymentsLoading || reconciliationSaving) return;
+
+                const invoice = reconciliationInvoice;
+                const requestId = reconciliationRequestRef.current;
+
+                setPaymentsLoading(true);
+
+                try {
+                  const result = await handleLoadInvoicePayments(invoice.id);
+
+                  if (reconciliationRequestRef.current !== requestId) return;
+
+                  paymentsRequestRef.current += 1;
+                  setPaymentsData(result);
+                  setPaymentsError("");
+                  setPaymentToUnlink(null);
+                  setUnlinkError("");
+                  setUnlinkSuccess("");
+                  dismissReconciliation();
+                  setPaymentsInvoice(invoice);
+                } catch (error) {
+                  if (reconciliationRequestRef.current === requestId) {
+                    setReconciliationError(
+                      error.message || "Impossibile caricare i pagamenti."
+                    );
+                  }
+                } finally {
+                  setPaymentsLoading(false);
+                }
+              }}
+            >
+              {showPaymentsLoading
+                ? "Caricamento pagamenti..."
+                : "← Torna ai pagamenti"}
+            </button>
+
+            {!candidateToConfirm ? (
+              <h3 className="invoice-payments-section-title">
+                Seleziona un movimento bancario
+              </h3>
+            ) : null}
+
+            {showReconciliationLoading ? (
               <p className="invoice-reconciliation-state" role="status">Caricamento movimenti...</p>
             ) : null}
 
@@ -1329,7 +1803,7 @@ useEffect(() => {
             ) : null}
 
             {!reconciliationLoading && reconciliationData?.candidates?.length === 0 ? (
-              <p className="invoice-reconciliation-state">Nessun movimento bancario compatibile.</p>
+              <p className="invoice-reconciliation-state">Nessun movimento bancario disponibile per questa fattura.</p>
             ) : null}
 
             {reconciliationData?.candidates?.length > 0 ? (
@@ -1364,9 +1838,9 @@ useEffect(() => {
                         type="button"
                         className="invoice-reconcile-btn"
                         onClick={() => setCandidateToConfirm(candidate)}
-                        disabled={reconciliationSaving}
+                        disabled={reconciliationSaving || paymentsLoading}
                       >
-                        Abbina
+                        Associa
                       </button>
                     </div>
                   </article>
@@ -1376,28 +1850,46 @@ useEffect(() => {
 
             {candidateToConfirm ? (
               <div className="invoice-reconciliation-confirm" role="group" aria-labelledby="invoice-reconciliation-confirm-title">
-                <h3 id="invoice-reconciliation-confirm-title">Conferma abbinamento</h3>
-                <p>
-                  Collega il movimento del <strong>{formatDate(candidateToConfirm.date)}</strong>,
-                  <strong> {candidateToConfirm.counterparty}</strong> per{" "}
-                  <strong>
-                    {formatEuro(candidateToConfirm.payment_amount ?? Math.abs(Number(candidateToConfirm.amount) || 0))}
-                  </strong>{" "}
-                  alla fattura <strong>{getInvoiceNumberDisplay(reconciliationInvoice.invoice_number)}</strong> di{" "}
-                  <strong> {reconciliationInvoice.supplier}</strong> ({formatEuro(reconciliationInvoice.total)}).
-                </p>
-                {candidateToConfirm.confidence === "manual_review" ? (
-  <p role="alert" className="invoice-reconciliation-error">
-    Attenzione: il fornitore del movimento bancario non
-    corrisponde chiaramente a quello della fattura.
-    Verifica i dati prima di confermare l'abbinamento.
-  </p>
-) : candidateToConfirm.confidence === "possible" ? (
-  <p role="status" className="invoice-reconciliation-state">
-    Attenzione: l'importo del movimento è inferiore al residuo
-    della fattura. Verrà registrato un pagamento parziale.
-  </p>
-) : null}
+                <h3 id="invoice-reconciliation-confirm-title">Conferma associazione</h3>
+                <div className="invoice-confirm-movement">
+                  <small>Movimento selezionato</small>
+                  <strong>{candidateToConfirm.counterparty}</strong>
+                  <small>{formatDate(candidateToConfirm.date)}</small>
+                </div>
+
+                <div className="invoice-confirm-amounts">
+                  <div>
+                    <small>Importo da associare</small>
+                    <strong>
+                      {formatEuro(candidateToConfirm.payment_amount ?? Math.abs(Number(candidateToConfirm.amount) || 0))}
+                    </strong>
+                  </div>
+                  <div>
+                    <small>Residuo dopo il pagamento</small>
+                    <strong>
+                      {formatEuro(Math.max(0,
+                        Math.round(getInvoiceRemainingAmount(reconciliationInvoice) * 100) -
+                        Math.round(Number(candidateToConfirm.payment_amount ?? Math.abs(Number(candidateToConfirm.amount) || 0)) * 100)
+                      ) / 100)}
+                    </strong>
+                  </div>
+                </div>
+
+                {(candidateToConfirm.confidence === "manual_review" ||
+                  String(candidateToConfirm.counterparty || "").trim().toLowerCase() !==
+                  String(reconciliationInvoice.supplier || "").trim().toLowerCase()) ? (
+                  <p role="alert" className="invoice-confirm-warning">
+                    Il fornitore del movimento potrebbe non coincidere con quello della fattura. Verifica prima di confermare.
+                  </p>
+                ) : null}
+
+                {Number(candidateToConfirm.payment_amount ?? Math.abs(Number(candidateToConfirm.amount) || 0)) <
+                  getInvoiceRemainingAmount(reconciliationInvoice) ? (
+                  <p className="invoice-confirm-note" role="status">
+                    Verrà registrato un pagamento parziale.
+                  </p>
+                ) : null}
+
                 <div className="invoice-reconciliation-confirm-actions">
                   <button
                     type="button"
@@ -1413,9 +1905,9 @@ useEffect(() => {
     candidateToConfirm.confidence === "manual_review" ? " warning" : ""
   }`}
   onClick={confirmReconciliation}
-  disabled={reconciliationSaving}
+  disabled={reconciliationSaving || paymentsLoading}
 >
-  {reconciliationSaving ? "Abbinamento..." : "Conferma abbinamento"}
+  {showReconciliationSaving ? "Associazione..." : "Conferma associazione"}
 </button>
                 </div>
               </div>
@@ -1424,7 +1916,14 @@ useEffect(() => {
         </div>
       ) : null}
 
-     {selectedInvoice ? (
+     {selectedInvoice && useSharedDocumentViewer ? (
+        <CashDocumentViewer
+          key={selectedInvoiceRawUrl}
+          fileUrl={selectedInvoiceRawUrl}
+          autoOpen
+          onDismiss={closeInvoicePreview}
+        />
+      ) : selectedInvoice && invoicePreviewReady ? (
   <div className="invoice-preview-backdrop">
     <div className="invoice-preview-modal only-document" ref={invoicePreviewRef}>
       <button
@@ -1436,7 +1935,11 @@ useEffect(() => {
       </button>
 
       <div className="invoice-preview-body invoice-preview-body-only-document">
-        {protectedInvoice.loading ? <p>Caricamento documento...</p> : protectedInvoice.error ? (
+        {protectedInvoice.loading ? (
+          showInvoiceLoading
+            ? <p role="status">Caricamento documento...</p>
+            : null
+        ) : protectedInvoice.error ? (
           <p role="alert">{protectedInvoice.error}</p>
         ) : selectedInvoiceDocumentUrl ? (
           <div className="invoice-preview-document full">
@@ -1469,7 +1972,7 @@ useEffect(() => {
           <div className="invoice-preview-empty">
             <h3>Documento non disponibile</h3>
             <p>
-                Questa fattura è stata inserita manualmente e non ha un file associato.
+                Questa fattura è stata inserita manualmente e non ha un documento allegato.
             </p>
           </div>
         )}
@@ -1480,16 +1983,17 @@ useEffect(() => {
 
       {manualOpen ? (
         <div className="invoice-manual-modal-backdrop">
-          <div className="invoice-manual-modal">
+          <div className="invoice-manual-modal" role="dialog" aria-modal="true" aria-labelledby="invoice-manual-title">
             <div className="invoice-manual-modal-head">
               <div>
-                <h2>Inserisci fattura manuale</h2>
-                <p>Compila tutti i campi per salvare la fattura.</p>
+                <h2 id="invoice-manual-title">Inserisci fattura manuale</h2>
+
               </div>
 
               <button
                 type="button"
                 className="invoice-manual-cancel"
+                aria-label="Chiudi"
                 onClick={closeManualModal}
                 disabled={manualSaving}
               >
@@ -1500,7 +2004,7 @@ useEffect(() => {
             <div className="invoice-manual-grid">
               <label className="invoice-manual-field">
                 Fornitore
-                <input
+                <input name="invoice_supplier"
                   required
                   value={manualForm.supplier}
                   onChange={(event) => updateManualForm("supplier", event.target.value)}
@@ -1510,7 +2014,7 @@ useEffect(() => {
 
               <label className="invoice-manual-field">
                 Numero fattura
-                <input
+                <input name="invoice_invoice_number"
                   required
                   value={manualForm.invoice_number}
                   onChange={(event) =>
@@ -1522,7 +2026,7 @@ useEffect(() => {
 
               <label className="invoice-manual-field">
                 Data fattura
-                <input
+                <input name="invoice_issue_date"
                   type="date"
                   required
                   aria-label="Data fattura"
@@ -1533,7 +2037,7 @@ useEffect(() => {
 
               <label className="invoice-manual-field">
                 Data scadenza
-                <input
+                <input name="invoice_due_date"
                   type="date"
                   required
                   aria-label="Data scadenza"
@@ -1544,7 +2048,7 @@ useEffect(() => {
 
               <label className="invoice-manual-field">
                 Categoria
-                <input
+                <input name="invoice_category"
                   required
                   value={manualForm.category}
                   onChange={(event) => updateManualForm("category", event.target.value)}
@@ -1554,7 +2058,7 @@ useEffect(() => {
 
               <label className="invoice-manual-field">
                 Totale fattura (IVA inclusa)
-                <input
+                <input name="invoice_total"
                   type="number"
                   min="0"
                   step="0.01"
@@ -1567,7 +2071,7 @@ useEffect(() => {
 
               <label className="invoice-manual-field">
                 di cui IVA
-                <input
+                <input name="invoice_vat"
                   type="number"
                   min="0"
                   step="0.01"
@@ -1592,7 +2096,7 @@ useEffect(() => {
                 onClick={submitManualInvoice}
                 disabled={manualSaving}
               >
-                {manualSaving ? "Salvataggio..." : "Salva fattura"}
+                {showManualSaving ? "Salvataggio..." : "Salva fattura"}
               </button>
             </div>
           </div>

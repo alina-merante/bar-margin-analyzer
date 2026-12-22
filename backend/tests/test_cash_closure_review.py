@@ -760,3 +760,173 @@ def test_verify_endpoint_requires_authentication():
         )
 
     assert response.status_code in (401, 403)
+
+
+# Regression tests: verification cancellation, discard and restoration.
+
+def call_review_action(action, intake_id, session):
+    context = _test_context(session)
+    return action(
+        intake_id,
+        _auth_session=context.auth_session,
+        context=context,
+        db=session,
+    )
+
+
+def discarded_reviews(session):
+    return cash_closures.list_discarded_cash_closures(
+        context=_test_context(session),
+        db=session,
+    )
+
+
+def test_unverify_preserves_closure_values(review_session):
+    session = review_session
+    intake = create_intake(
+        session,
+        create_document(session),
+        total_amount=Decimal("200.00"),
+        cash_amount=Decimal("80.00"),
+        card_amount=Decimal("120.00"),
+    )
+
+    previous = verify_review(intake.id, session)["verification"]
+
+    result = call_review_action(
+        cash_closures.unverify_cash_closure_review,
+        intake.id,
+        session,
+    )
+
+    session.refresh(intake)
+
+    assert result.get("verification") is None
+    assert intake.status == "pending"
+    assert intake.total_amount == Decimal("200.00")
+    assert intake.cash_amount == Decimal("80.00")
+    assert intake.card_amount == Decimal("120.00")
+    assert "verification" not in intake.ocr_values
+
+    audit = intake.ocr_values["last_verification_cancelled"]
+    assert audit["previous_verification"] == previous
+    assert audit["cancelled_at"]
+    assert audit["user_id"] == _test_context(session).user.id
+
+    with pytest.raises(HTTPException) as error:
+        call_review_action(
+            cash_closures.approve_cash_closure_review,
+            intake.id,
+            session,
+        )
+
+    assert error.value.status_code == 409
+    assert verify_review(intake.id, session)["verification"]
+
+
+def test_discard_preserves_document_and_removes_verification(review_session):
+    session = review_session
+    document = create_document(session)
+    intake = create_intake(session, document)
+
+    previous = verify_review(intake.id, session)["verification"]
+
+    reject_review(intake.id, session)
+    session.refresh(intake)
+
+    assert intake.status == "rejected"
+    assert intake.closure_id is None
+    assert intake.document_id == document.id
+    assert session.get(Document, document.id) is not None
+    assert "verification" not in intake.ocr_values
+    assert intake.ocr_values["last_rejection"]["previous_verification"] == previous
+
+    items = discarded_reviews(session)
+    assert len(items) == 1
+    assert items[0]["id"] == intake.id
+    assert items[0]["can_restore"] is True
+    assert session.scalars(select(DailyCashClosure)).all() == []
+
+
+def test_restore_requires_new_verification(review_session):
+    session = review_session
+    intake = create_intake(session, create_document(session))
+
+    verify_review(intake.id, session)
+    reject_review(intake.id, session)
+
+    restored = call_review_action(
+        cash_closures.restore_cash_closure_review,
+        intake.id,
+        session,
+    )
+
+    session.refresh(intake)
+
+    assert intake.status == "pending"
+    assert restored.get("verification") is None
+    assert intake.closure_id is None
+    assert intake.total_amount == Decimal("200.00")
+    assert intake.ocr_values["last_restoration"]["restored_at"]
+    assert intake.document.status == "Da verificare"
+    assert discarded_reviews(session) == []
+    assert session.scalars(select(DailyCashClosure)).all() == []
+
+    with pytest.raises(HTTPException) as error:
+        call_review_action(
+            cash_closures.approve_cash_closure_review,
+            intake.id,
+            session,
+        )
+
+    assert error.value.status_code == 409
+
+    verify_review(intake.id, session)
+
+    call_review_action(
+        cash_closures.approve_cash_closure_review,
+        intake.id,
+        session,
+    )
+
+    assert len(session.scalars(select(DailyCashClosure)).all()) == 1
+
+
+@pytest.mark.parametrize("status", ["pending", "approved"])
+def test_restore_rejects_non_discarded_closure(review_session, status):
+    session = review_session
+    intake = create_intake(session, create_document(session))
+
+    if status == "approved":
+        approve_review(intake.id, session)
+
+    with pytest.raises(HTTPException) as error:
+        call_review_action(
+            cash_closures.restore_cash_closure_review,
+            intake.id,
+            session,
+        )
+
+    assert error.value.status_code == 409
+
+
+def test_repeated_restore_is_rejected(review_session):
+    session = review_session
+    intake = create_intake(session, create_document(session))
+
+    reject_review(intake.id, session)
+
+    call_review_action(
+        cash_closures.restore_cash_closure_review,
+        intake.id,
+        session,
+    )
+
+    with pytest.raises(HTTPException) as error:
+        call_review_action(
+            cash_closures.restore_cash_closure_review,
+            intake.id,
+            session,
+        )
+
+    assert error.value.status_code == 409

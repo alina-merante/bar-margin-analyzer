@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "../components/useDelayedLoading";
 import { Link } from "react-router-dom";
 import { useMemo } from "react";
 import {
@@ -18,6 +19,7 @@ function formatEuro(value) {
   return new Intl.NumberFormat("it-IT", {
     style: "currency",
     currency: "EUR",
+    useGrouping: "always",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number(value) || 0);
@@ -54,15 +56,102 @@ function getReminderTone(value, fallbackTone = "danger", isCivilDate = false) {
   return getReminderToneForAge(getReminderAge(value, isCivilDate), fallbackTone);
 }
 
-function productIcon(name = "") {
-  const lower = name.toLowerCase();
 
-  if (lower.includes("caff")) return "☕";
-  if (lower.includes("cappuccino")) return "🥛";
-  if (lower.includes("cornetto") || lower.includes("croissant")) return "🥐";
-  if (lower.includes("spritz") || lower.includes("drink")) return "🍹";
 
-  return "🍽️";
+function ReminderIcon({ name }) {
+  const paths = {
+    cash: <><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M6 7V3h12v4M7 12h10M7 17h2m3 0h2m3 0h1"/></>,
+    bank: <><path d="M3 9l9-6 9 6H3Zm0 12h18M6 10v8m6-8v8m6-8v8"/></>,
+    invoice: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6m-6 4h6m-6 4h4"/></>,
+    clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+    sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></>,
+  };
+
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24"
+      fill="none" stroke="currentColor" strokeWidth="1.7"
+      strokeLinecap="round" strokeLinejoin="round"
+      aria-hidden="true">
+      {paths[name]}
+    </svg>
+  );
+}
+
+function CategoryExpensesChart({ items }) {
+  const colors = [
+    "#c8813a", "#39785b", "#92704e",
+    "#547c96", "#b65b50", "#8b729c",
+    "#b5a052", "#766c62"
+  ];
+
+  const rows = items
+    .map(item => ({
+      category: item.category || "Altro",
+      amount: Number(item.total_amount ?? item.expenses ?? 0)
+    }))
+    .filter(item => Number.isFinite(item.amount) && item.amount !== 0)
+    .sort((a, b) => b.amount - a.amount);
+
+  const total = rows.reduce((sum, item) => sum + item.amount, 0);
+  const canDraw = total > 0 && rows.every(item => item.amount > 0);
+  const segments = rows.map((item, index) => {
+    const start = canDraw
+      ? rows.slice(0, index).reduce(
+          (sum, row) => sum + row.amount / total * 100,
+          0
+        )
+      : 0;
+
+    const percent = canDraw ? item.amount / total * 100 : 0;
+
+    return {
+      ...item, percent, start,
+      color: colors[index % colors.length]
+    };
+  });
+
+  const gradient = segments.map(item =>
+    `${item.color} ${item.start}% ${item.start + item.percent}%`
+  ).join(", ");
+
+  return (
+    <article className="card dashboard-category-card">
+      <div className="card-title">Costi per categoria</div>
+
+      {!rows.length ? (
+        <p className="category-empty">
+          Nessun costo contabilizzato nel mese selezionato.
+        </p>
+      ) : (
+        <div className="category-chart-layout">
+          {canDraw && (
+            <div className="category-donut"
+              style={{ background: `conic-gradient(${gradient})` }}
+              aria-hidden="true">
+              <div className="category-donut-center">
+                <span>Totale</span>
+                <strong>{formatEuro(total)}</strong>
+              </div>
+            </div>
+          )}
+
+          <ul className="category-chart-legend">
+            {segments.map((item, index) => (
+              <li key={`${item.category}-${index}`}>
+                <span className="category-color"
+                  style={{ background: item.color }} />
+                <span className="category-name">{item.category}</span>
+                <span className="category-amount">
+                  <strong>{formatEuro(item.amount)}</strong>
+                  {canDraw && <small>{item.percent.toFixed(1).replace(".", ",")}%</small>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </article>
+  );
 }
 
 export default function DashboardPage({
@@ -73,6 +162,7 @@ export default function DashboardPage({
   pnl = { revenue: 0, expenses: 0, profit: 0 },
   trend = [],
   topProductsList = [],
+  expensesByCategory = [],
   pendingInvoices = [],
   pendingInvoicesAmount = 0,
   previousOverdueInvoices = [],
@@ -114,6 +204,11 @@ export default function DashboardPage({
       ? Math.max(0, (Number(pnl.profit) / Number(pnl.revenue)) * 100)
       : 0;
 
+  const hasTrendData = trend.some(
+    item => (Number(item.revenue) || 0) !== 0 ||
+            (Number(item.expenses) || 0) !== 0
+  );
+
   const trendMax = Math.max(
     ...trend.flatMap((item) => [
       Number(item.revenue) || 0,
@@ -135,7 +230,7 @@ export default function DashboardPage({
 
   const reminders = [
     {
-      icon: "🖨️",
+      icon: "cash",
       badge: daysAgoLabel(latestPosUploadDate, latestPosUploadDateIsCivil),
       title: "Cassa",
       text: latestPosUploadDate
@@ -146,7 +241,7 @@ export default function DashboardPage({
       tone: getReminderTone(latestPosUploadDate, "danger", latestPosUploadDateIsCivil),
     },
     {
-      icon: "🏦",
+      icon: "bank",
       badge: daysAgoLabel(latestBankTransactionDate, true),
       title: "Movimenti bancari",
       text: latestBankTransactionDate
@@ -157,7 +252,7 @@ export default function DashboardPage({
       tone: getReminderTone(latestBankTransactionDate, "warning", true),
     },
     {
-  icon: "🧾",
+  icon: "invoice",
   badge: allOverdueInvoices.length ? "SCADUTA" : "OK",
   title: "Fatture scadute",
   text: allOverdueInvoices.length
@@ -172,7 +267,7 @@ export default function DashboardPage({
   tone: allOverdueInvoices.length ? "danger" : "neutral",
 },
     {
-      icon: "⏰",
+      icon: "clock",
       badge: firstDueInvoice ? "TRA POCO" : "OK",
       title: firstDueInvoice?.supplier || "Prossime scadenze",
       text: firstDueInvoice
@@ -186,13 +281,17 @@ export default function DashboardPage({
     },
   ];
 
+  const showDashboardLoading = useDelayedLoading(loading);
+
   if (loading) {
     return (
       <main className="main">
-        <div className="card">
-          <div className="card-title">Caricamento dashboard</div>
-          <div className="card-sub">Sto recuperando i dati del mese selezionato.</div>
-        </div>
+        {showDashboardLoading && (
+          <div className="card" role="status">
+            <div className="card-title">Caricamento dashboard</div>
+            <div className="card-sub">Sto recuperando i dati del mese selezionato.</div>
+          </div>
+        )}
       </main>
     );
   }
@@ -236,15 +335,25 @@ export default function DashboardPage({
 
       {hasPreviousOverdueInvoices ? (
   <div className="previous-overdue-alert">
-    <div className="previous-overdue-icon">⚠️</div>
+    <div className="previous-overdue-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24"
+               style={{ display: "block" }}>
+            <path d="M12 2 L23 21 H1 Z"
+                  fill="#F5B800" stroke="#D99A00"
+                  strokeLinejoin="round"/>
+            <path d="M12 8 V14" stroke="#513500"
+                  strokeWidth="2" strokeLinecap="round"/>
+            <circle cx="12" cy="17.5" r="1" fill="#513500"/>
+          </svg>
+        </div>
 
     <div>
       <strong>
-        Hai {previousOverdueInvoices.length} fatture da pagare.
+        Hai {previousOverdueInvoices.length} {previousOverdueInvoices.length === 1 ? "fattura arretrata" : "fatture arretrate"} da pagare.
       </strong>
       <p>
-        Totale arretrato: {formatEuro(previousOverdueInvoicesAmount)}. Controlla
-        le scadenze delle fatture scadute di quest'anno nella sezione Fatture.
+        Totale arretrato: {formatEuro(previousOverdueInvoicesAmount)}. Sono incluse
+        le fatture scadute dello stesso anno, nei mesi precedenti al mese selezionato.
       </p>
     </div>
 
@@ -278,27 +387,30 @@ export default function DashboardPage({
         <article className="dashboard-kpi-card">
           <div className="kpi-label">Ricavi totali</div>
           <div className="kpi-value">{formatEuro(pnl.revenue)}</div>
-          <span className="kpi-pill green">↑ Ricavi registrati</span>
+          <span className="kpi-pill green">Ricavi registrati</span>
         </article>
 
         <article className="dashboard-kpi-card">
           <div className="kpi-label">Costi totali</div>
           <div className="kpi-value">{formatEuro(pnl.expenses)}</div>
-          <span className="kpi-pill red">↑ Spese registrate</span>
+          <span className="kpi-pill red">Spese registrate</span>
         </article>
 
         <article className="dashboard-kpi-card">
           <div className="kpi-label">Da pagare</div>
           <div className="kpi-value">{formatEuro(pendingInvoicesAmount)}</div>
-          <span className="kpi-pill yellow">⚠ {pendingInvoices.length} in sospeso</span>
+          <span className="kpi-pill yellow">{pendingInvoices.length} in sospeso</span>
         </article>
       </section>
 
       <section className="dashboard-content-grid">
+        <div className="dashboard-left-column">
         <article className="card dashboard-chart-card">
           <div className="card-title">Ricavi vs Costi</div>
           <div className="card-sub">Ultimi 6 mesi</div>
 
+          {hasTrendData ? (
+          <>
           <div className="chart-bars dashboard-chart-bars">
             {trend.map((item) => {
               const revenue = Number(item.revenue) || 0;
@@ -346,7 +458,19 @@ export default function DashboardPage({
               <span className="legend-dot legend-costi" /> Costi
             </div>
           </div>
+          </>
+          ) : (
+            <p className="small-muted">
+              Nessun ricavo o costo registrato negli ultimi 6 mesi.
+            </p>
+          )}
         </article>
+
+
+        <CategoryExpensesChart
+          items={expensesByCategory}
+        />
+        </div>
 
         <div className="dashboard-right-column">
           <article className="card">
@@ -364,7 +488,7 @@ export default function DashboardPage({
 
                     <div className="product-info">
                       <div className="product-name">
-                        <span>{productIcon(product.product)}</span> {product.product}
+                        {product.product}
                       </div>
 
                       <div className="product-bar-wrap">
@@ -417,7 +541,12 @@ export default function DashboardPage({
               </div>
             </div>
 
-            <div className="invoice-critical-list">
+            <div
+              className={`invoice-critical-list${criticalInvoices.length ? "" : " is-empty"}`}
+              tabIndex={criticalInvoices.length > 0 ? 0 : undefined}
+              role="region"
+              aria-label="Elenco fatture da pagare"
+            >
               {criticalInvoices.length ? (
                 criticalInvoices.map((invoice) => {
                   const overdue = isInvoiceOverdue(invoice, today);
@@ -463,7 +592,7 @@ export default function DashboardPage({
       {showTodayReminders ? (
       <section className="daily-reminder-card">
         <div className="daily-reminder-head">
-          <div className="daily-reminder-icon">☀️</div>
+          <div className="daily-reminder-icon"><ReminderIcon name="sun" /></div>
 
           <div>
             <h2>Promemoria di oggi — {todayLabel}</h2>
@@ -479,7 +608,7 @@ export default function DashboardPage({
               key={item.title}
             >
               <div className="daily-reminder-top">
-                <span className="daily-reminder-big-icon">{item.icon}</span>
+                <span className="daily-reminder-big-icon"><ReminderIcon name={item.icon} /></span>
                 <span className="daily-reminder-badge">{item.badge}</span>
               </div>
 

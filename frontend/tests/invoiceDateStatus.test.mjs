@@ -247,9 +247,13 @@ test("invoice table separates temporal status labels from payment status", async
   assert.ok(paymentCell, "payment cell should be present");
   assert.match(invoicesSource, /status === "overdue"[\s\S]*?invoice-due-status overdue">Scaduta/);
   assert.match(invoicesSource, /status === "due"[\s\S]*?invoice-due-status due\$\{urgent \? " urgent" : ""\}/);
-  assert.match(paymentCell, /invoice-payment-paid">✓ Pagata/);
-  assert.match(paymentCell, /invoice-reconcile-btn[\s\S]*?Abbina pagamento/);
-  assert.match(paymentCell, /Pagato \{formatEuro\(linkedAmount\)\} · Residuo/);
+  assert.match(invoicesSource, /invoice\.status === "paid"\s*\?\s*"Pagata"/);
+  assert.match(invoicesSource, /isPartiallyPaid\s*\?\s*"Parzialmente pagata"/);
+  assert.match(paymentCell, /invoice-reconcile-btn invoice-unified-payment-btn/);
+  assert.match(paymentCell, /onClick=\{\(\) => openPaymentsManager\(invoice\)\}/);
+  assert.match(paymentCell, />\s*Pagamenti\s*<\/button>/);
+  assert.match(invoicesSource, /formatEuro\(linkedAmount\)/);
+  assert.match(invoicesSource, /formatEuro\(remainingAmount\)/);
   assert.doesNotMatch(paymentCell, /Scaduta|In scadenza/);
   assert.match(cssSource, /\.invoice-clean-table-row\.overdue\s*\{/);
   assert.match(cssSource, /\.invoice-clean-table-row\.due\s*\{/);

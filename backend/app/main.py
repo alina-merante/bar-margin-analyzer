@@ -8,6 +8,7 @@ from app.routers.categories import router as categories_router
 from app.routers.finance import router as finance_router
 from app.routers.health import router as health_router
 from app.routers.imports import router as imports_router
+from app.routers.bank_imports import router as bank_imports_router
 from app.routers.documents import router as documents_router
 from app.routers.upload_files import router as upload_files_router
 from app.routers.cash_closures import router as cash_closures_router
@@ -43,6 +44,7 @@ app.add_middleware(
 
 app.include_router(health_router)
 app.include_router(imports_router)
+app.include_router(bank_imports_router)
 app.include_router(categories_router)
 app.include_router(finance_router)
 app.include_router(analytics_router)
