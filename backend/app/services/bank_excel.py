@@ -29,6 +29,7 @@ _FLOAT_NOISE = Decimal("0.000001")
 
 # Each cell is normalised to (kind, value) so both formats share the same rules.
 _EMPTY = ("empty", None)
+EMPTY_CELL = _EMPTY
 _FORMULA_WITHOUT_VALUE = ("formula_without_value", None)
 
 
@@ -39,6 +40,10 @@ class BankExcelError(ValueError):
 
 
 def parse_bank_excel(extension: str, content: bytes) -> list[tuple[dt.date, str, Decimal]]:
+    return _rows_from_grid(read_excel_grid(extension, content))
+
+
+def read_excel_grid(extension: str, content: bytes) -> list[list[tuple]]:
     extension = extension.lower().lstrip(".")
     if extension not in EXCEL_EXTENSIONS:
         raise BankExcelError("Unsupported Excel format")
@@ -63,7 +68,7 @@ def parse_bank_excel(extension: str, content: bytes) -> list[tuple[dt.date, str,
         raise BankExcelError("Excel file must contain a single sheet with data")
     if not sheets:
         raise BankExcelError("Excel file does not contain any data")
-    return _rows_from_grid(sheets[0])
+    return sheets[0]
 
 
 def _check_xlsx_container(content: bytes) -> None:
