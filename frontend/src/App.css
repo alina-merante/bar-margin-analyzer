@@ -4483,6 +4483,12 @@ body {
 
   .invoice-reconciliation-candidate-action {
     justify-content: space-between;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .invoice-reconciliation-candidate-action > strong {
+    white-space: nowrap;
   }
 
   .invoice-reconciliation-confirm-actions {

@@ -9865,7 +9865,7 @@ button:not(:disabled):hover {
 .dashboard-shell .invoice-association-modal
 .invoice-reconciliation-candidates {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 132px;
   overflow-y: auto !important;
   overflow-x: hidden !important;
   overscroll-behavior: contain;
