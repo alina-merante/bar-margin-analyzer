@@ -498,3 +498,56 @@ def extract_pdf_pages(
         )
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def render_pdf_page(
+    content: bytes,
+    page_number: int,
+    *,
+    dpi: int,
+    limits: StatementLimits | None = None,
+    work_dir: str | None = None,
+) -> bytes:
+    """Rende una singola pagina di un PDF come PNG, con gli stessi limiti di risorse della lettura testuale."""
+    limits = limits or get_default_limits()
+    validate_pdf_bytes(content, limits)
+
+    temp_dir = tempfile.mkdtemp(prefix="bank-pdf-", dir=work_dir)
+    try:
+        path = os.path.join(temp_dir, "document.pdf")
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as output:
+            output.write(content)
+
+        prefix = os.path.join(temp_dir, "page")
+        result = _run_tool(
+            [
+                _find_tool("pdftoppm"),
+                "-png",
+                "-r",
+                str(dpi),
+                "-f",
+                str(page_number),
+                "-l",
+                str(page_number),
+                "-singlefile",
+                path,
+                prefix,
+            ],
+            timeout=limits.tool_timeout_seconds,
+            max_memory=limits.max_tool_memory_bytes, max_output=limits.max_tool_output_bytes,
+        )
+        if result.returncode != 0:
+            logger.warning("Rendering PDF non riuscito (codice %s)", result.returncode)
+            raise _unreadable_error()
+
+        image_path = prefix + ".png"
+        if os.path.getsize(image_path) > limits.max_tool_output_bytes:
+            raise _error(
+                "output_troppo_grande",
+                "La pagina è troppo grande da elaborare. Riduci la risoluzione della scansione.",
+            )
+        with open(image_path, "rb") as image:
+            return image.read()
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)

@@ -13,8 +13,17 @@ import re
 from dataclasses import dataclass, replace
 
 from app.services import bank_excel, bank_pdf_text
-from app.services.bank_statement_common import BankStatementError, StatementLimits, Word
+from app.services.bank_statement_common import BankStatementError, PageContent, StatementLimits, Word
 from app.services.bank_statement_parser import Row, _cluster_rows
+from app.services.document_ocr import (
+    DocumentReadError,
+    OcrError,
+    OcrPageRead,
+    PDF_RENDER_DPI,
+    PLU_ATTEMPTS,
+    load_pages,
+    read_page_words,
+)
 from app.services.sales_import import (
     DATE_ORDERS,
     FIELD_LABELS,
@@ -31,6 +40,18 @@ from app.services.sales_import import (
 STATUS_PARSED = "parsed"
 STATUS_PARTIAL = "partial"
 STATUS_OCR_REQUIRED = "ocr_required"
+# Esito di una lettura OCR: il valore va confermato dall'utente prima dell'importazione.
+STATUS_REVIEW_REQUIRED = "review_required"
+
+OCR_IMAGE_EXTENSIONS = ("jpg", "jpeg", "png")
+OCR_LOW_CONFIDENCE = 60.0
+MAX_OCR_PIXELS = 40_000_000
+OCR_REVIEW_NOTE = "dati letti con OCR: verificare ogni valore con il documento originale prima dell'importazione"
+OCR_UNCERTAIN_ISSUE = "valore numerico letto con OCR a bassa confidenza: verificare il valore originale"
+OCR_NO_TABLE_MESSAGE = (
+    "Intestazioni non riconosciute nel documento letto con OCR: "
+    "verificare che la foto o la scansione sia nitida e comprenda l'intera tabella"
+)
 
 PDF_REQUIRED_FIELDS = ("product", "quantity")
 HEADER_GAP_RATIO = 1.0
@@ -107,6 +128,7 @@ class SalesPdfResult:
     notes: tuple[str, ...] = ()
     ocr_pages: tuple[int, ...] = ()
     period_text: str | None = None
+    ocr_used: bool = False
 
     @property
     def requires_ocr(self) -> bool:
@@ -133,13 +155,133 @@ def parse_sales_pdf(
     limits: StatementLimits | None = None,
     work_dir: str | None = None,
 ) -> SalesPdfResult:
+    active = _checked_limits(date_order, limits)
+    extraction = _extract_pdf(content, active, work_dir)
+    return _parse_pages(extraction.pages, page_count=extraction.page_count, date_order=date_order, limits=active)
+
+
+def parse_sales_document(
+    content: bytes,
+    extension: str,
+    *,
+    date_order: str | None = None,
+    limits: StatementLimits | None = None,
+    work_dir: str | None = None,
+) -> SalesPdfResult:
+    """Legge un report PLU da PDF (anche scansionato e misto) o da immagine JPEG/PNG.
+
+    Le pagine con testo nativo restano quelle già estratte; l'OCR è applicato
+    solo alle pagine che ne hanno bisogno, senza rileggere le altre.
+    """
+    active = _checked_limits(date_order, limits)
+    kind = extension.lower().lstrip(".")
+    if kind == "pdf":
+        extraction = _extract_pdf(content, active, work_dir)
+        pages, uncertain, ocr_ran = _ocr_pdf_pages(content, extraction.pages, active, work_dir)
+        page_count = extraction.page_count
+    elif kind in OCR_IMAGE_EXTENSIONS:
+        if len(content) > active.max_pdf_bytes:
+            raise SalesImportError("File troppo grande per l'OCR", 413)
+        page, uncertain = _ocr_image_page(content, kind, 1)
+        pages, page_count, ocr_ran = [page], 1, True
+    else:
+        raise SalesImportError("Formato non supportato: usare PDF, JPEG o PNG", 415)
+    _check_word_budget(pages, active)
+    return _parse_pages(
+        pages,
+        page_count=page_count,
+        date_order=date_order,
+        limits=active,
+        ocr_used=ocr_ran,
+        uncertain=uncertain,
+    )
+
+
+def _checked_limits(date_order: str | None, limits: StatementLimits | None) -> StatementLimits:
     if date_order is not None and date_order not in DATE_ORDERS:
         raise SalesImportError("Ordine date non valido: usare dmy o mdy", 422)
-    active = limits if limits is not None else StatementLimits()
+    return limits if limits is not None else StatementLimits()
+
+
+def _extract_pdf(content: bytes, limits: StatementLimits, work_dir: str | None) -> bank_pdf_text.PdfTextExtraction:
     try:
-        extraction = bank_pdf_text.extract_pdf_pages(content, active, work_dir=work_dir)
+        return bank_pdf_text.extract_pdf_pages(content, limits, work_dir=work_dir)
     except BankStatementError as exc:
         raise SalesImportError(str(exc), exc.status_code) from exc
+
+
+def _ocr_pdf_pages(
+    content: bytes,
+    pages: tuple[PageContent, ...],
+    limits: StatementLimits,
+    work_dir: str | None,
+) -> tuple[list[PageContent], frozenset[Word], bool]:
+    """Applica l'OCR alle sole pagine senza testo; le altre restano invariate."""
+    result: list[PageContent] = []
+    uncertain: set[Word] = set()
+    ran = False
+    for page in pages:
+        if not page.needs_ocr:
+            result.append(page)
+            continue
+        ran = True
+        try:
+            png = bank_pdf_text.render_pdf_page(content, page.number, dpi=PDF_RENDER_DPI, limits=limits, work_dir=work_dir)
+        except BankStatementError as exc:
+            raise SalesImportError(str(exc), exc.status_code) from exc
+        ocr_page, page_uncertain = _ocr_image_page(png, "png", page.number)
+        result.append(ocr_page)
+        uncertain |= page_uncertain
+    return result, frozenset(uncertain), ran
+
+
+def _ocr_image_page(content: bytes, extension: str, number: int) -> tuple[PageContent, frozenset[Word]]:
+    """OCR di una pagina; restituisce parole con coordinate e quelle numeriche incerte."""
+    try:
+        frames = load_pages(content, extension)
+    except DocumentReadError as exc:
+        raise SalesImportError(str(exc), 422) from exc
+    if len(frames) != 1:
+        raise SalesImportError("Il file deve contenere una sola pagina per immagine", 422)
+    image = frames[0]
+    if image.width * image.height > MAX_OCR_PIXELS:
+        raise SalesImportError("Immagine troppo grande: massimo 40 megapixel", 413)
+    try:
+        read: OcrPageRead = read_page_words(image, PLU_ATTEMPTS)
+    except OcrError as exc:
+        raise SalesImportError("OCR non disponibile o scaduto: riprova più tardi", 503) from exc
+
+    words = tuple(Word(item.text, item.x0, item.y0, item.x1, item.y1) for item in read.words)
+    uncertain = frozenset(
+        Word(item.text, item.x0, item.y0, item.x1, item.y1)
+        for item in read.words
+        if item.confidence < OCR_LOW_CONFIDENCE and _HAS_DIGIT.search(item.text)
+    )
+    page = PageContent(
+        number=number,
+        width=read.width,
+        height=read.height,
+        words=words,
+        needs_ocr=not words,
+        source="ocr",
+    )
+    return page, uncertain
+
+
+def _check_word_budget(pages: list[PageContent], limits: StatementLimits) -> None:
+    if sum(len(page.words) for page in pages) > limits.max_words:
+        raise SalesImportError("Il documento contiene troppe parole", 422)
+
+
+def _parse_pages(
+    pages: list[PageContent] | tuple[PageContent, ...],
+    *,
+    page_count: int,
+    date_order: str | None,
+    limits: StatementLimits,
+    ocr_used: bool = False,
+    uncertain: frozenset[Word] = frozenset(),
+) -> SalesPdfResult:
     notes: list[str] = []
     skipped: list[ReportLine] = []
     rows: list[SalesRow] = []
@@ -148,7 +290,7 @@ def parse_sales_pdf(
     period: tuple | None = None
     period_text: str | None = None
 
-    for page in extraction.pages:
+    for page in pages:
         if page.needs_ocr:
             continue
         lines = _cluster_rows(page)
@@ -194,35 +336,51 @@ def parse_sales_pdf(
             if previous_open and rows and rows[-1].product is not None and set(texts) == {product}:
                 rows[-1] = _append_name(rows[-1], texts[product], _raw_position(layout, product))
                 continue
-            rows.append(_data_row(line, layout, source_row, page.number, date_order, period))
+            row = _data_row(line, layout, source_row, page.number, date_order, period)
+            if uncertain and any(word in uncertain for word in line.words):
+                row = replace(row, issues=row.issues + (OCR_UNCERTAIN_ISSUE,))
+            rows.append(row)
             previous_open = True
 
-    ocr_pages = extraction.ocr_pages
+    ocr_pages = tuple(page.number for page in pages if page.needs_ocr)
     if layout is None:
-        if ocr_pages:
-            return SalesPdfResult(status=STATUS_OCR_REQUIRED, page_count=extraction.page_count, ocr_pages=ocr_pages)
+        if ocr_pages and not ocr_used:
+            return SalesPdfResult(status=STATUS_OCR_REQUIRED, page_count=page_count, ocr_pages=ocr_pages)
+        if ocr_used:
+            raise SalesImportError(OCR_NO_TABLE_MESSAGE, 422)
         raise SalesImportError(
             "Intestazioni non riconosciute: il PDF deve contenere le colonne prodotto e quantità",
             422,
         )
     if not rows:
-        if ocr_pages:
-            return SalesPdfResult(status=STATUS_OCR_REQUIRED, page_count=extraction.page_count, ocr_pages=ocr_pages)
+        if ocr_pages and not ocr_used:
+            return SalesPdfResult(status=STATUS_OCR_REQUIRED, page_count=page_count, ocr_pages=ocr_pages)
+        if ocr_used:
+            raise SalesImportError("Nessuna riga PLU riconosciuta nel documento letto con OCR", 422)
         raise SalesImportError("Il PDF non contiene righe di dati", 422)
-    if len(rows) > active.max_transactions:
-        raise SalesImportError(f"Il PDF supera {active.max_transactions} righe", 422)
+    if len(rows) > limits.max_transactions:
+        raise SalesImportError(f"Il PDF supera {limits.max_transactions} righe", 422)
     if ocr_pages:
         notes.append(INCOMPLETE_NOTE)
+    if ocr_used:
+        notes.append(OCR_REVIEW_NOTE)
 
+    if ocr_pages:
+        status = STATUS_PARTIAL
+    elif ocr_used:
+        status = STATUS_REVIEW_REQUIRED
+    else:
+        status = STATUS_PARSED
     return SalesPdfResult(
-        status=STATUS_PARTIAL if ocr_pages else STATUS_PARSED,
-        page_count=extraction.page_count,
+        status=status,
+        page_count=page_count,
         rows=tuple(rows),
         header=tuple(column.label for column in layout if column.kind != _STAFF),
         skipped=tuple(skipped),
         notes=tuple(dict.fromkeys(notes)),
         ocr_pages=ocr_pages,
         period_text=period_text,
+        ocr_used=ocr_used,
     )
 
 

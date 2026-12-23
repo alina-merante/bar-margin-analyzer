@@ -179,3 +179,102 @@ def iter_attempt_texts(
     pages = [correct_orientation(_flatten_to_gray(page)) for page in load_pages(content, extension, renderer)]
     for attempt in attempts:
         yield attempt.name, "\n".join(ocr_prepared(page, attempt) for page in pages)
+
+
+# --- Lettura per parole con coordinate (report PLU) ---------------------------
+# Riusa orientamento, preprocessing e tentativi sopra descritti. Le funzioni
+# precedenti (fatture, chiusure, estratti conto) non sono modificate.
+
+OCR_ALTERNATE_TRIGGER_CONFIDENCE = 70.0
+# Il ritaglio storico rimuove parti della pagina: per i report PLU non è usato.
+PLU_ATTEMPTS = (PRIMARY_ATTEMPT, *(attempt for attempt in ALTERNATE_ATTEMPTS if attempt.name != "legacy_crop"))
+
+
+class OcrError(Exception):
+    """Tesseract non disponibile o scaduto."""
+
+
+@dataclass(frozen=True)
+class OcrWord:
+    text: str
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    confidence: float
+
+
+@dataclass(frozen=True)
+class OcrPageRead:
+    attempt: str
+    width: float
+    height: float
+    words: tuple[OcrWord, ...]
+
+
+def _tesseract_words(image: Image.Image, attempt: OcrAttempt) -> tuple[list[OcrWord], tuple[int, int]]:
+    prepared = attempt.prepare(image)
+    try:
+        data = pytesseract.image_to_data(
+            prepared,
+            lang=OCR_LANG,
+            config=f"--psm {attempt.psm}",
+            output_type=pytesseract.Output.DICT,
+            timeout=OCR_TIMEOUT_SECONDS,
+        )
+    except (pytesseract.TesseractError, RuntimeError, OSError) as exc:
+        raise OcrError("OCR non disponibile o scaduto") from exc
+    words: list[OcrWord] = []
+    for index, text in enumerate(data["text"]):
+        confidence = float(data["conf"][index])
+        text = text.strip()
+        if not text or confidence < 0:
+            continue
+        left, top = float(data["left"][index]), float(data["top"][index])
+        words.append(OcrWord(
+            text, left, top,
+            left + float(data["width"][index]), top + float(data["height"][index]),
+            confidence,
+        ))
+    return words, prepared.size
+
+
+def read_page_words(
+    image: Image.Image,
+    attempts: tuple[OcrAttempt, ...] = PLU_ATTEMPTS,
+) -> OcrPageRead:
+    """Legge una pagina con coordinate delle parole nello spazio dell'immagine orientata.
+
+    Il tentativo principale è sempre eseguito; quelli alternativi solo se la
+    confidenza media è bassa o non si legge nulla. Vince il tentativo con la
+    somma di confidenza più alta (a parità, quello eseguito prima).
+    """
+    gray = correct_orientation(_flatten_to_gray(image))
+    best: OcrPageRead | None = None
+    best_score = -1.0
+    for attempt in attempts:
+        if best is not None and best_score / max(len(best.words), 1) >= OCR_ALTERNATE_TRIGGER_CONFIDENCE:
+            break
+        words, (prepared_width, prepared_height) = _tesseract_words(gray, attempt)
+        scale_x = prepared_width / gray.width
+        scale_y = prepared_height / gray.height
+        score = sum(word.confidence for word in words)
+        if score > best_score:
+            best_score = score
+            best = OcrPageRead(
+                attempt=attempt.name,
+                width=float(gray.width),
+                height=float(gray.height),
+                words=tuple(
+                    OcrWord(
+                        word.text,
+                        word.x0 / scale_x, word.y0 / scale_y,
+                        word.x1 / scale_x, word.y1 / scale_y,
+                        word.confidence,
+                    )
+                    for word in words
+                ),
+            )
+    if best is None:
+        raise OcrError("Nessun tentativo OCR disponibile")
+    return best
