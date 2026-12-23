@@ -9512,6 +9512,11 @@ button:not(:disabled):hover {
   background: #f3ece2;
 }
 
+.dashboard-shell .invoice-reconciliation-summary > div {
+  min-width: 0;
+  text-align: center;
+}
+
 .dashboard-shell .invoice-reconciliation-summary > div:nth-child(2) strong {
   color: #39744b;
 }
@@ -9837,18 +9842,17 @@ button:not(:disabled):hover {
   flex-shrink: 0;
 }
 
+/* Spaziatura sottotitolo-riepilogo uguale alla modale Pagamenti: gap 12px + 4px = 16px */
+.dashboard-shell .invoice-association-modal > .invoice-reconciliation-head {
+  margin-bottom: 0;
+}
+
 .dashboard-shell .invoice-association-modal
 .invoice-reconciliation-summary {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   gap: 8px !important;
-  margin: 0 !important;
-}
-
-.dashboard-shell .invoice-association-modal
-.invoice-reconciliation-summary > div {
-  min-width: 0;
-  text-align: center;
+  margin: 4px 0 0 !important;
 }
 
 .dashboard-shell .invoice-association-modal
@@ -9862,15 +9866,11 @@ button:not(:disabled):hover {
   margin: 0 !important;
 }
 
+/* Unico contenitore scorrevole: scorre la modale, non la lista dei movimenti */
 .dashboard-shell .invoice-association-modal
 .invoice-reconciliation-candidates {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  padding-right: 4px;
+  flex: 0 0 auto;
+  overflow: visible;
   margin: 0 !important;
 }
 
@@ -9892,14 +9892,6 @@ button:not(:disabled):hover {
   overflow-wrap: anywhere;
 }
 
-/* Mantiene accessibile la conferma anche su schermi bassi */
-
-.dashboard-shell .invoice-association-modal:has(.invoice-reconciliation-confirm)
-.invoice-reconciliation-candidates {
-  flex: 0 0 auto;
-  max-height: 180px;
-}
-
 @media (max-width: 600px) {
   .dashboard-shell .invoice-reconciliation-backdrop:has(.invoice-association-modal) {
     padding: 12px !important;
@@ -9912,8 +9904,14 @@ button:not(:disabled):hover {
   }
 
   .dashboard-shell .invoice-association-modal
+  .invoice-reconciliation-summary {
+    margin-top: 6px !important;
+  }
+
+  .dashboard-shell .invoice-association-modal
   .invoice-reconciliation-candidate {
-    padding: 12px !important;
+    padding: 10px !important;
+    gap: 10px;
   }
 
   .dashboard-shell .invoice-association-modal
@@ -9982,13 +9980,19 @@ button:not(:disabled):hover {
 .invoice-confirm-amounts > div {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   text-align: center;
   gap: 6px;
   padding: 12px 6px;
   background: #fffaf4;
   border-radius: 8px;
+}
+
+/* Etichette su due righe: blocco allineato in alto, importi alla stessa altezza */
+.invoice-confirm-amounts > div > small {
+  min-height: 2.8em;
+  line-height: 1.4;
 }
 
 .invoice-confirm-amounts strong {
