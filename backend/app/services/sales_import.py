@@ -76,6 +76,7 @@ class SalesRow:
     period_end: dt.date | None
     issues: tuple[str, ...]
     raw: tuple[object, ...] = ()
+    source_page: int | None = None
 
     @property
     def needs_review(self) -> bool:
@@ -323,6 +324,7 @@ def _build_row(
     header_width: int,
     header_names: tuple[str, ...],
     date_order: str | None,
+    required_fields: tuple[str, ...] = REQUIRED_FIELDS,
 ) -> SalesRow:
     issues: list[str] = []
     cells = line.cells
@@ -343,8 +345,8 @@ def _build_row(
     period_end = _date(cell("period_end"), "fine periodo", issues, date_order)
 
     parsed = {"product": product, "quantity": quantity, "total": total}
-    for field, value in parsed.items():
-        if value is None and _is_empty(cell(field)):
+    for field in required_fields:
+        if parsed[field] is None and _is_empty(cell(field)):
             issues.append(f"{FIELD_LABELS[field]}: campo obbligatorio mancante")
 
     period_cells_used = not (_is_empty(cell("period_start")) and _is_empty(cell("period_end")))
