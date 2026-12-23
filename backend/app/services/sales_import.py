@@ -21,7 +21,7 @@ from app.services import bank_excel
 
 SUPPORTED_EXTENSIONS = ("csv", *bank_excel.EXCEL_EXTENSIONS)
 MAX_ABSOLUTE_VALUE = Decimal(10) ** 10
-QUANTITY_DECIMALS = 3
+QUANTITY_DECIMALS = 4
 TOTAL_DECIMALS = 2
 _FLOAT_NOISE = Decimal("0.000001")
 DATE_ORDERS = ("dmy", "mdy")

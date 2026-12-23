@@ -287,3 +287,31 @@ def test_period_without_daily_dates_keeps_original_text_without_invented_dates(
     assert row.period_start is None and row.period_end is None
     if expected_note:
         assert any(expected_note in note for note in result.notes)
+
+
+@pytest.mark.parametrize("quantity, valid", [
+    ("1,2345", True),
+    ("1,23456", False),
+])
+def test_pdf_quantity_four_decimal_boundary(tmp_path, quantity, valid):
+    content = generate_pdfs({
+        "precision.pdf": [
+            page(
+                ITALIAN_HEADER,
+                (170, [
+                    (40, "101"), (110, "Caffè"),
+                    (300, quantity), (370, "1,00"),
+                    (460, "2,00"),
+                ]),
+            )
+        ]
+    }, tmp_path)["precision.pdf"]
+
+    row = sales_pdf_import.parse_sales_pdf(content).rows[0]
+
+    if valid:
+        assert row.quantity == Decimal("1.2345")
+        assert row.issues == ()
+    else:
+        assert row.quantity is None
+        assert "quantità: più di 4 decimali" in row.issues

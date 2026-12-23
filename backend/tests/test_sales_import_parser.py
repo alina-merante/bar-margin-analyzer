@@ -91,6 +91,8 @@ def test_csv_utf8_bom_is_removed_from_header():
     [
         ("0.35", Decimal("0.35")),
         ("2,5", Decimal("2.5")),
+        ("1,2345", Decimal("1.2345")),
+        ("1.2345", Decimal("1.2345")),
         ("1234.567", Decimal("1234.567")),
         ("1.234,5", Decimal("1234.5")),
     ],
@@ -110,7 +112,7 @@ def test_ambiguous_numbers_are_flagged_not_guessed(text):
     assert any("ambiguo" in issue for issue in row.issues)
 
 
-@pytest.mark.parametrize("text", ["12,5,3", "1.2.3", "1,234,5", "abc", "--1", "1,2345"])
+@pytest.mark.parametrize("text", ["12,5,3", "1.2.3", "1,234,5", "abc", "--1", "1,23456", "1.23456"])
 def test_invalid_quantities_are_flagged(text):
     row = parse(f"prodotto;quantità;totale\nA;{text};2\n").rows[0]
 
@@ -534,3 +536,19 @@ def test_impossible_date_is_flagged():
 def test_unknown_date_order_is_rejected():
     with pytest.raises(sales_import.SalesImportError, match="Ordine date non valido"):
         parse("prodotto;quantità;totale\nA;1;2\n", date_order="ymd")
+
+
+@pytest.mark.parametrize("quantity, valid", [
+    (1.2345, True),
+    (1.23456, False),
+])
+def test_excel_quantity_four_decimal_boundary(quantity, valid):
+    content = xlsx_bytes([["Caffè", quantity, 1]])
+    row = sales_import.parse_sales_file("vendite.xlsx", content).rows[0]
+
+    if valid:
+        assert row.quantity == Decimal("1.2345")
+        assert row.issues == ()
+    else:
+        assert row.quantity is None
+        assert "quantità: più di 4 decimali" in row.issues

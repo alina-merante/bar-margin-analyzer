@@ -568,3 +568,20 @@ Remaining work and limitations:
 - End-to-end and final integrated regression testing.
 
 The PWA database has not been migrated for this feature.
+
+
+## Importazione vendite PLU
+
+- Sorgenti: CSV, Excel, PDF nativi e documenti tramite OCR.
+- Quantità: quattro decimali; ricavi: due decimali.
+- Ricavi mancanti conservati come NULL.
+- Ricavi pari a zero e negativi ammessi, anche per resi e storni.
+- Formati ambigui e anomalie richiedono revisione.
+- Nessuna deduplicazione automatica delle righe di vendita.
+- Conservazione dei dati originali e dello snapshot estratto.
+- Gestione delle sovrapposizioni e tracciabilità delle sostituzioni.
+- Conferma transazionale con controlli di versione, permessi e bar.
+
+Parser, API di importazione, revisione e conferma verificati
+con test automatici, inclusa la concorrenza PostgreSQL isolata.
+Restano da completare il frontend e gli acceptance test dedicati.

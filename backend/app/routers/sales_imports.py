@@ -4,6 +4,7 @@ import os
 import re
 import uuid
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import (
     APIRouter, Depends, File, Form,
@@ -35,6 +36,10 @@ from app.permissions import DelegablePermission
 from app.routers.upload_files import document_urls
 from app.services.bank_statement_common import get_default_limits
 from app.services.sales_import import SalesImportError
+from app.services.sales_import_confirmation import (
+    SalesConfirmationError,
+    confirm_sales_import,
+)
 from app.services.sales_import_drafts import (
     PLU_CODE_MAX_LENGTH,
     PRODUCT_NAME_MAX_LENGTH,
@@ -430,7 +435,6 @@ class DraftRowFields(DraftVersion):
         default=None,
         max_digits=14,
         decimal_places=2,
-        ge=0,
         allow_inf_nan=False,
     )
     sale_date: dt.date | None = None
@@ -445,6 +449,21 @@ class DraftFlagResolution(DraftVersion):
 
 class DraftCancel(DraftVersion):
     reason: str = Field(min_length=1, max_length=1000)
+
+
+class OverlapDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    import_id: int = Field(ge=1)
+    decision: Literal["replace_conflicting_import", "exclude_overlapping_rows"]
+
+
+class DraftConfirmation(DraftVersion):
+    model_config = ConfigDict(extra="forbid")
+
+    overlap_decisions: list[OverlapDecision] = Field(
+        default_factory=list, max_length=50,
+    )
 
 
 EXTRACTED_FIELDS = (
@@ -816,6 +835,51 @@ def resolve_row_flags(
     ]
 
     return save_draft_change(db, draft, row, context)
+
+
+@router.post("/drafts/{draft_id}/confirm")
+def confirm_draft(
+    draft_id: int,
+    payload: DraftConfirmation,
+    request: Request,
+    _auth_session: AuthSession = Depends(require_session_csrf),
+    context: BarContext = Depends(get_active_bar_context),
+    db: Session = Depends(get_db),
+):
+    draft, context = reviewable_draft(
+        request, db, context, draft_id, payload.version,
+    )
+
+    try:
+        confirm_sales_import(
+            db, draft, context, payload.overlap_decisions,
+        )
+        response = draft_to_dict(draft)
+        db.commit()
+    except SalesConfirmationError as error:
+        db.rollback()
+        raise HTTPException(
+            error.status_code,
+            detail={
+                "code": error.code,
+                "message": error.message,
+                **error.details,
+            },
+        ) from error
+    except IntegrityError as error:
+        db.rollback()
+        raise HTTPException(
+            409,
+            detail={
+                "code": "confirmation_conflict",
+                "message": "La bozza è stata confermata o modificata nel frattempo.",
+            },
+        ) from error
+    except Exception:
+        db.rollback()
+        raise
+
+    return response
 
 
 @router.post("/drafts/{draft_id}/discard")

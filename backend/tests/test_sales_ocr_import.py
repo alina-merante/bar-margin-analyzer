@@ -227,3 +227,33 @@ def test_real_ocr_reads_scanned_pdf(tmp_path):
     assert result.status == sales_pdf_import.STATUS_REVIEW_REQUIRED
     assert result.ocr_used is True
     assert result.page_count == 1
+
+
+@pytest.mark.parametrize("quantity, valid", [
+    ("1,2345", True),
+    ("1,23456", False),
+])
+def test_ocr_quantity_four_decimal_boundary(monkeypatch, quantity, valid):
+    header = [
+        OcrWord("Prodotto", 110, 150, 170, 159, 95.0),
+        OcrWord("Quantità", 300, 150, 360, 159, 95.0),
+        OcrWord("Totale", 460, 150, 500, 159, 95.0),
+    ]
+
+    words = header + _ocr_row(170, "Tonno", quantity, "30,00")
+
+    monkeypatch.setattr(
+        sales_pdf_import, "read_page_words", _fake_read([words])
+    )
+
+    result = sales_pdf_import.parse_sales_document(
+        _png(), "png", date_order="dmy"
+    )
+    row = result.rows[0]
+
+    if valid:
+        assert row.quantity == Decimal("1.2345")
+        assert not any("quantità:" in issue for issue in row.issues)
+    else:
+        assert row.quantity is None
+        assert "quantità: più di 4 decimali" in row.issues

@@ -140,3 +140,10 @@ implementato.
 
 Dettagli tecnici e verifiche in
 [README_ARCHITECTURE.md](README_ARCHITECTURE.md).
+
+
+### Importazione vendite PLU
+
+Backend in sviluppo e collaudo: importazione dei report di
+vendita, revisione e conferma delle bozze.
+Dettagli in [README_ARCHITECTURE.md](README_ARCHITECTURE.md).

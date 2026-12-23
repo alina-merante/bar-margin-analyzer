@@ -277,8 +277,19 @@ def test_draft_is_hidden_from_other_bar(env):
     assert client.get(BASE).json()["items"] == []
     assert client.get(f"{BASE}/{draft['id']}").status_code == 404
 
+    # Lo stesso file deve essere importabile da un bar differente.
+    response = upload(env, csv_bytes())
+    assert response.status_code == 201, response.text
+    second_draft_id = response.json()["id"]
+    assert second_draft_id != draft["id"]
+
+    with factory() as db:
+        assert db.get(SalesImportDraft, draft["id"]).bar_id == bar_id
+        assert db.get(SalesImportDraft, second_draft_id).bar_id == second_bar_id
+
     assert select_bar(client, bar_id, csrf).status_code == 200
     assert client.get(f"{BASE}/{draft['id']}").status_code == 200
+    assert client.get(f"{BASE}/{second_draft_id}").status_code == 404
 
 
 @pytest.mark.parametrize("permissions, read_status, upload_status", [
@@ -441,7 +452,6 @@ def test_missing_revenue_stays_null_and_required_fields_are_validated(env):
         {"product_name": "   "},
         {"quantity": None},
         {"quantity": "-1"},
-        {"total": "-0.01"},
         {"unknown": "x"},
     ):
         version = response.json()["version"]
@@ -747,3 +757,26 @@ def test_review_mutations_require_csrf_and_are_bar_scoped(env):
     unchanged = client.get(f"{BASE}/{draft['id']}").json()
     assert unchanged["version"] == 1
     assert unchanged["rows"][0]["product_name"] == "Caffè"
+
+
+def test_manual_review_accepts_signed_revenue(env):
+    draft = first_draft(env)
+
+    for value in ("-2.50", "0.00"):
+        response = patch_row(
+            env, draft, draft["version"], total=value
+        )
+        assert response.status_code == 200, response.text
+
+        draft = response.json()
+        row = draft["rows"][0]
+
+        assert Decimal(row["total"]) == Decimal(value)
+        assert Decimal(
+            row["original_values"]["extracted_fields"]["total"]
+        ) == Decimal("12.50")
+
+    invalid = patch_row(
+        env, draft, draft["version"], total="-2.501"
+    )
+    assert invalid.status_code == 422, invalid.text
