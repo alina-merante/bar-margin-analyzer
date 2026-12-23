@@ -144,6 +144,6 @@ Dettagli tecnici e verifiche in
 
 ### Importazione vendite PLU
 
-Backend in sviluppo e collaudo: importazione dei report di
-vendita, revisione e conferma delle bozze.
+Importazione, revisione, conferma e classifiche vendite PLU
+verificate con test backend. Frontend da completare.
 Dettagli in [README_ARCHITECTURE.md](README_ARCHITECTURE.md).

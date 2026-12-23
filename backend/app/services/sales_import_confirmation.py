@@ -1,3 +1,4 @@
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from copy import deepcopy
 from decimal import Decimal
@@ -138,6 +139,49 @@ def check_active_rows(db, bar_id, rows):
                 "Il prodotto selezionato non appartiene a questo bar.",
                 rows=[row.position],
             )
+
+
+def legacy_conflicting_dates(db, bar_id, dates):
+    """Date legacy sovrapposte alle importazioni PLU attive."""
+    dates = sorted(set(dates))
+    if not dates:
+        return []
+
+    low, high = dates[0], dates[-1]
+
+    scopes = db.execute(
+        select(
+            SalesImportLine.sale_date,
+            SalesImportLine.period_start,
+            SalesImportLine.period_end,
+        )
+        .join(SalesImport, and_(
+            SalesImport.id == SalesImportLine.import_id,
+            SalesImport.bar_id == SalesImportLine.bar_id,
+        ))
+        .where(
+            SalesImport.bar_id == bar_id,
+            SalesImportLine.bar_id == bar_id,
+            SalesImport.status == "active",
+            or_(
+                SalesImportLine.sale_date.between(low, high),
+                and_(
+                    SalesImportLine.period_start <= high,
+                    SalesImportLine.period_end >= low,
+                ),
+            ),
+        )
+        .distinct()
+    ).all()
+
+    conflicts = set()
+    for day, start, end in scopes:
+        start, end = (day, day) if day is not None else (start, end)
+        conflicts.update(dates[
+            bisect_left(dates, start):bisect_right(dates, end)
+        ])
+
+    return sorted(conflicts)
 
 
 def check_legacy_conflicts(db, bar_id, active_rows):

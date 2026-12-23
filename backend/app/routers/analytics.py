@@ -18,11 +18,10 @@ from app.models import (
     InvoicePaymentLink,
     InvoiceStatus,
     Payment,
-    Product,
-    SaleLine,
     Transaction,
 )
 from app.routers.finance import infer_invoice_category
+from app.services.product_rankings import build_product_rankings
 from app.time_utils import to_utc_iso
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
@@ -191,62 +190,12 @@ def top_supplier(db: Session, start: dt.date, end: dt.date, bar_id: int):
 def fetch_ranked_products(db: Session, month: str, order: str, bar_id: int) -> dict:
     bar_id = require_tenant_id(bar_id)
     start, end = parse_month(month)
-
-    quantity_order = func.sum(SaleLine.qty).desc() if order == "desc" else func.sum(SaleLine.qty).asc()
-    revenue_order = func.sum(SaleLine.total).desc() if order == "desc" else func.sum(SaleLine.total).asc()
-
-    qty_rows = db.execute(
-        select(
-            Product.name.label("product"),
-            func.sum(SaleLine.qty).label("quantity"),
-            func.sum(SaleLine.total).label("revenue"),
-        )
-        .join(SaleLine, SaleLine.product_id == Product.id)
-        .where(
-            Product.bar_id == bar_id, SaleLine.bar_id == bar_id,
-            SaleLine.date >= start, SaleLine.date < end,
-        )
-        .group_by(Product.id, Product.name)
-        .order_by(quantity_order)
-        .limit(10)
-    ).all()
-
-    revenue_rows = db.execute(
-        select(
-            Product.name.label("product"),
-            func.sum(SaleLine.qty).label("quantity"),
-            func.sum(SaleLine.total).label("revenue"),
-        )
-        .join(SaleLine, SaleLine.product_id == Product.id)
-        .where(
-            Product.bar_id == bar_id, SaleLine.bar_id == bar_id,
-            SaleLine.date >= start, SaleLine.date < end,
-        )
-        .group_by(Product.id, Product.name)
-        .order_by(revenue_order)
-        .limit(10)
-    ).all()
-
+    rankings = build_product_rankings(db, bar_id, start, end)
     return {
         "month": month,
-        "by_quantity": [
-            {
-                "rank": idx,
-                "product": row.product,
-                "quantity": float(row.quantity),
-                "revenue": float(row.revenue),
-            }
-            for idx, row in enumerate(qty_rows, start=1)
-        ],
-        "by_revenue": [
-            {
-                "rank": idx,
-                "product": row.product,
-                "quantity": float(row.quantity),
-                "revenue": float(row.revenue),
-            }
-            for idx, row in enumerate(revenue_rows, start=1)
-        ],
+        "by_quantity": rankings.by_quantity(order),
+        "by_revenue": rankings.by_revenue(order),
+        "warnings": rankings.warnings,
     }
 
 
@@ -480,37 +429,9 @@ def overview(
     start, end = parse_month(selected_month)
     pnl_summary = monthly_pnl(db, start, end, context.bar.id)
 
-    top_products_by_quantity = db.execute(
-        select(
-            Product.name.label("product"),
-            func.sum(SaleLine.qty).label("quantity"),
-            func.sum(SaleLine.total).label("revenue"),
-        )
-        .join(SaleLine, SaleLine.product_id == Product.id)
-        .where(
-            Product.bar_id == context.bar.id, SaleLine.bar_id == context.bar.id,
-            SaleLine.date >= start, SaleLine.date < end,
-        )
-        .group_by(Product.id, Product.name)
-        .order_by(func.sum(SaleLine.qty).desc())
-        .limit(10)
-    ).all()
-
-    top_products_by_revenue = db.execute(
-        select(
-            Product.name.label("product"),
-            func.sum(SaleLine.qty).label("quantity"),
-            func.sum(SaleLine.total).label("revenue"),
-        )
-        .join(SaleLine, SaleLine.product_id == Product.id)
-        .where(
-            Product.bar_id == context.bar.id, SaleLine.bar_id == context.bar.id,
-            SaleLine.date >= start, SaleLine.date < end,
-        )
-        .group_by(Product.id, Product.name)
-        .order_by(func.sum(SaleLine.total).desc())
-        .limit(10)
-    ).all()
+    rankings = build_product_rankings(db, context.bar.id, start, end)
+    top_products_by_quantity = rankings.by_quantity("desc")
+    top_products_by_revenue = rankings.by_revenue("desc")
 
     top_expense_categories = []
 
@@ -533,14 +454,9 @@ def overview(
     )
 
     return {
-        "top_products_by_quantity": [
-            {"product": row.product, "quantity": float(row.quantity), "revenue": float(row.revenue)}
-            for row in top_products_by_quantity
-        ],
-        "top_products_by_revenue": [
-            {"product": row.product, "quantity": float(row.quantity), "revenue": float(row.revenue)}
-            for row in top_products_by_revenue
-        ],
+        "top_products_by_quantity": top_products_by_quantity,
+        "top_products_by_revenue": top_products_by_revenue,
+        "product_ranking_warnings": rankings.warnings,
         "top_expense_categories": [
             {"category": row.category or "Uncategorized", "expenses": float(row.expenses)} for row in top_expense_categories
         ],

@@ -33,6 +33,7 @@ from app.models import (
 from app.models.bank_import_draft import BankImportDraft
 from app.routers.documents import create_bank_document
 from app.services import bank_excel
+from app.services.sales_import_confirmation import legacy_conflicting_dates
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 operational_context = require_bar_permission(BarPermission.OPERATE)
@@ -59,7 +60,7 @@ def import_pos_csv(
             detail="CSV must contain exactly these headers: date, product, qty, total",
         )
 
-    imported_rows = 0
+    parsed_rows = []
 
     for idx, row in enumerate(reader, start=2):
         try:
@@ -73,6 +74,30 @@ def import_pos_csv(
         if not product_name:
             raise HTTPException(status_code=400, detail=f"Product is required at line {idx}")
 
+        parsed_rows.append((sale_date, product_name, qty, total))
+
+    context = revalidate_active_bar_context(
+        request, db, context.bar.id, lock=True
+    )
+    operational_context(context)
+
+    conflicts = legacy_conflicting_dates(
+        db, context.bar.id, [row[0] for row in parsed_rows]
+    )
+
+    if conflicts:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "plu_sales_conflict",
+                "message": "Vendite sovrapposte a report PLU già confermati.",
+                "dates": [day.isoformat() for day in conflicts],
+            },
+        )
+
+    imported_rows = 0
+
+    for sale_date, product_name, qty, total in parsed_rows:
         product = db.scalar(
             select(Product).where(
                 Product.name == product_name,

@@ -580,8 +580,30 @@ The PWA database has not been migrated for this feature.
 - Nessuna deduplicazione automatica delle righe di vendita.
 - Conservazione dei dati originali e dello snapshot estratto.
 - Gestione delle sovrapposizioni e tracciabilità delle sostituzioni.
+- Blocco bidirezionale delle sovrapposizioni fra vendite legacy e PLU.
 - Conferma transazionale con controlli di versione, permessi e bar.
+- Classifiche prodotti (`backend/app/services/product_rankings.py`), usate da
+  `/analytics/top-products`, `/analytics/bottom-products` e `/analytics/overview`:
+  - Fonti: `SaleLine` legacy del bar e `SalesImportLine` di sole importazioni
+    PLU con stato `active` dello stesso bar. Ogni query filtra per `bar_id`.
+  - Periodo: giorni del mese selezionato e periodi interamente contenuti nel mese.
+    I periodi che attraversano il confine del mese sono esclusi e segnalati
+    (`period_crosses_months`); non vengono ripartiti su giorni.
+  - Sovrapposizione: le righe PLU con date coperte da vendite legacy sono escluse
+    e segnalate (`plu_overlaps_legacy`); il legacy prevale.
+  - Identità: `product_id`, poi codice PLU, infine nome normalizzato. Codici PLU
+    distinti non vengono mai uniti per nome.
+  - Aggregazione in `Decimal` (quantità a 4 decimali, ricavi a 2). Ricavi NULL
+    restano NULL; se solo in parte noti, il totale è la somma dei noti e il
+    prodotto è marcato `revenue_incomplete` (`revenue_incomplete`).
+  - Classifica per ricavo esclude i prodotti senza ricavi noti; quella per
+    quantità li include. Ricavi zero e negativi sono mantenuti.
+  - `LIMIT 10` applicato dopo la combinazione delle due fonti, con ordinamento
+    deterministico.
+  - Metadati delle classifiche: `rank`, `identity`, `product_key`,
+    `plu_code` e `revenue_incomplete`. La dashboard espone anche
+    `product_ranking_warnings`. Il P&L non è coinvolto.
 
-Parser, API di importazione, revisione e conferma verificati
+Parser, API di importazione, revisione, conferma e classifiche verificati
 con test automatici, inclusa la concorrenza PostgreSQL isolata.
 Restano da completare il frontend e gli acceptance test dedicati.

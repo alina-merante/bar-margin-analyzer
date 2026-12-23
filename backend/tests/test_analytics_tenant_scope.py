@@ -163,6 +163,11 @@ def test_all_analytics_require_auth_and_active_bar(analytics_environment):
         assert "Cookie" in response.headers["vary"]
 
 
+def _legacy_ranking_fields(rows):
+    """Projects the pre-existing product/quantity/revenue fields; new metadata is asserted separately."""
+    return [{key: row[key] for key in ("product", "quantity", "revenue")} for row in rows]
+
+
 @pytest.mark.parametrize(
     "bar_key,revenue,previous,cost,product,quantity",
     [
@@ -206,9 +211,11 @@ def test_numeric_kpis_trends_rankings_and_tenant_switch(
 
     for endpoint in ("top-products", "bottom-products"):
         ranked = client.get(f"/analytics/{endpoint}?month=2026-07").json()
-        assert ranked["by_quantity"] == [
-            {"rank": 1, "product": product, "quantity": quantity, "revenue": revenue}
+        assert _legacy_ranking_fields(ranked["by_quantity"]) == [
+            {"product": product, "quantity": quantity, "revenue": revenue}
         ]
+        assert ranked["by_quantity"][0]["rank"] == 1
+        assert ranked["by_quantity"][0]["identity"]
         assert ranked["by_revenue"] == ranked["by_quantity"]
         assert client.get(f"/analytics/{endpoint}?month=2026-08").json()["by_quantity"] == []
 
@@ -216,7 +223,7 @@ def test_numeric_kpis_trends_rankings_and_tenant_switch(
     assert overview["pnl_summary"] == {
         "month": "2026-07", "revenue": revenue, "expenses": cost, "profit": revenue - cost,
     }
-    assert overview["top_products_by_quantity"] == [
+    assert _legacy_ranking_fields(overview["top_products_by_quantity"]) == [
         {"product": product, "quantity": quantity, "revenue": revenue}
     ]
     assert overview["latest_cash_closure_date"] == (

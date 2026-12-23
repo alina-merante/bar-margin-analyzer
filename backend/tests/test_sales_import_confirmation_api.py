@@ -605,11 +605,12 @@ def test_product_from_another_bar_blocks_confirmation(env):
     indirect=True,
 )
 @pytest.mark.parametrize(
-    "different_drafts", [False, True],
-    ids=["same_draft", "overlapping_drafts"],
+    "scenario", [
+        "same_draft", "overlapping_drafts", "legacy_vs_plu",
+    ],
 )
 def test_concurrent_confirmation_on_postgresql_confirms_once(
-    env, different_drafts,
+    env, scenario,
 ):
     first, factory, headers, bar_id, _ = env
     first_csrf = headers["X-CSRF-Token"]
@@ -617,10 +618,12 @@ def test_concurrent_confirmation_on_postgresql_confirms_once(
     draft = scope(env_tuple, create_draft(env_tuple, csv_bytes(SINGLE_CAFFE)), [("day", "2026-07-02")])
 
     second_draft = draft
-    if different_drafts:
+    if scenario == "legacy_vs_plu":
+        second_draft = None
+    elif scenario == "overlapping_drafts":
         second_draft = scope(
             env_tuple,
-            create_draft(env_tuple, csv_bytes("Caffè;101;3;15,00\\n")),
+            create_draft(env_tuple, csv_bytes("Caffè;101;3;15,00\n")),
             [("day", "2026-07-02")],
         )
 
@@ -647,21 +650,67 @@ def test_concurrent_confirmation_on_postgresql_confirms_once(
         def attempt(item):
             client, token, target = item
             barrier.wait(timeout=15)
+            if target is None:
+                return client.post(
+                    "/imports/pos-csv",
+                    headers={"Origin": ALLOWED_ORIGIN, "X-CSRF-Token": token},
+                    files={"file": (
+                        "legacy.csv",
+                        b"date,product,qty,total\n2026-07-02,Caffe,2,4.00\n",
+                        "text/csv",
+                    )},
+                )
             return client.post(
                 f"{BASE}/{target['id']}/confirm",
                 headers={"Origin": ALLOWED_ORIGIN, "X-CSRF-Token": token},
                 json={"version": target["version"], "overlap_decisions": []},
-            ).status_code
+            )
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-            statuses = list(pool.map(attempt, [
+            responses = list(pool.map(attempt, [
                 (first, first_csrf, draft),
                 (second, second_csrf, second_draft),
             ]))
 
-    assert sorted(statuses) == [200, 409]
+    statuses = [response.status_code for response in responses]
+    assert sorted(statuses) == [200, 409], [
+        response.text for response in responses
+    ]
+
+    rejected = next(
+        response for response in responses
+        if response.status_code == 409
+    )
+
+    if scenario == "overlapping_drafts":
+        assert rejected.json()["detail"]["code"] == "overlap_decision_required"
+
+    if scenario == "legacy_vs_plu":
+        expected = (
+            "plu_sales_conflict"
+            if statuses[0] == 200
+            else "legacy_sales_conflict"
+        )
+        assert rejected.json()["detail"]["code"] == expected
+
+    if scenario == "legacy_vs_plu":
+        with factory() as db:
+            legacy_count = len(db.scalars(select(SaleLine.id).where(
+                SaleLine.bar_id == bar_id
+            )).all())
+
+        if statuses[0] == 200:
+            assert active_import_count(factory, bar_id) == 1
+            assert legacy_count == 0
+            assert draft_status(factory, draft["id"])[0] == "confirmed"
+        else:
+            assert active_import_count(factory, bar_id) == 0
+            assert legacy_count == 1
+            assert draft_status(factory, draft["id"])[0] == "pending"
+        return
+
     assert active_import_count(factory, bar_id) == 1
-    if different_drafts:
+    if scenario == "overlapping_drafts":
         assert sorted([
             draft_status(factory, draft["id"])[0],
             draft_status(factory, second_draft["id"])[0],
@@ -820,3 +869,57 @@ def test_confirmation_preserves_zero_and_negative_revenue(env):
     assert [line["total"] for line in lines] == [
         Decimal("0.00"), Decimal("-2.50")
     ]
+
+
+@pytest.mark.parametrize("plu_scope", [
+    ("day", "2026-07-10"),
+    ("period", "2026-06-25", "2026-07-15"),
+])
+def test_legacy_upload_blocks_active_plu_overlap(env, plu_scope):
+    client, factory, headers, bar_id, _ = env
+
+    draft = scope(
+        env,
+        create_draft(env, csv_bytes(SINGLE_CAFFE)),
+        [plu_scope],
+    )
+    assert confirm(env, draft).status_code == 200
+
+    content = (
+        "date,product,qty,total\n"
+        "2026-08-01,Acqua,1,2.00\n"
+        "2026-07-10,Caffe,2,4.00\n"
+    )
+
+    response = client.post(
+        "/imports/pos-csv",
+        headers=headers,
+        files={"file": ("legacy.csv", content.encode(), "text/csv")},
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "plu_sales_conflict"
+    assert response.json()["detail"]["dates"] == ["2026-07-10"]
+
+    with factory() as db:
+        assert db.scalar(select(SaleLine.id).where(
+            SaleLine.bar_id == bar_id
+        )) is None
+        assert db.scalar(select(Product.id).where(
+            Product.bar_id == bar_id,
+            Product.name == "Acqua",
+        )) is None
+
+    allowed = client.post(
+        "/imports/pos-csv",
+        headers=headers,
+        files={"file": (
+            "legacy.csv",
+            b"date,product,qty,total\n2026-08-01,Acqua,1,2.00\n",
+            "text/csv",
+        )},
+    )
+
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["imported_rows"] == 1
+    assert active_import_count(factory, bar_id) == 1
