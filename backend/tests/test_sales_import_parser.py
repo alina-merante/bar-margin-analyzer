@@ -137,10 +137,10 @@ def test_negative_total_is_kept_as_is():
 def test_missing_required_values_are_flagged_per_row():
     result = parse("prodotto;quantità;totale\n;1;2\nA;;2\nA;1;\n")
 
-    assert all(row.needs_review for row in result.rows)
+    assert all(row.needs_review for row in result.rows[:2])
     assert "prodotto: campo obbligatorio mancante" in result.rows[0].issues
     assert "quantità: campo obbligatorio mancante" in result.rows[1].issues
-    assert "totale: campo obbligatorio mancante" in result.rows[2].issues
+    assert result.rows[2].issues == ()
 
 
 def test_identical_rows_are_kept_with_their_source_rows():
@@ -249,7 +249,6 @@ def test_manual_mapping_overrides_ambiguous_auto_detection():
     ("mapping", "message"),
     [
         ({"product": 0, "quantity": 1, "total": 2, "color": 3}, "sconosciuti: color"),
-        ({"product": 0, "quantity": 1}, "manca: totale"),
         ({"product": 0, "quantity": 1, "total": 1}, "più campi"),
         ({"product": 0, "quantity": 1, "total": 9}, "Indice colonna non valido"),
         ({"product": 0, "quantity": 1, "total": "nope"}, "Intestazione non trovata"),
@@ -259,6 +258,13 @@ def test_manual_mapping_overrides_ambiguous_auto_detection():
 def test_invalid_manual_mappings_are_rejected(mapping, message):
     with pytest.raises(sales_import.SalesImportError, match=message):
         parse("Art;Pezzi;Importo\nA;1;2\n", mapping=mapping)
+
+
+def test_manual_mapping_without_total_is_accepted():
+    result = parse("Art;Pezzi\nA;2\n", mapping={"product": 0, "quantity": 1})
+
+    assert result.rows[0].total is None
+    assert result.rows[0].issues == ()
 
 
 # --- File non validi ---------------------------------------------------------------
@@ -402,11 +408,53 @@ def test_unnamed_column_with_data_is_flagged():
 
 
 def test_incomplete_row_is_flagged_and_raw_values_kept():
+    row = parse("prodotto;quantità;totale\nA\n").rows[0]
+
+    assert row.raw == ("A",)
+    assert "riga incompleta: 1 colonne su 3" in row.issues
+    assert "quantità: campo obbligatorio mancante" in row.issues
+
+
+def test_row_with_omitted_trailing_total_has_null_total_without_issue():
     row = parse("prodotto;quantità;totale\nA;1\n").rows[0]
 
-    assert row.raw == ("A", "1")
-    assert "riga incompleta: 2 colonne su 3" in row.issues
-    assert "totale: campo obbligatorio mancante" in row.issues
+    assert row.quantity == Decimal("1")
+    assert row.total is None
+    assert row.issues == ()
+
+
+def test_file_without_total_column_is_accepted_with_null_totals():
+    result = parse("prodotto;quantità\nA;1\nB;2,5\n")
+
+    assert [row.total for row in result.rows] == [None, None]
+    assert all(row.issues == () for row in result.rows)
+
+
+def test_empty_csv_total_cell_stays_null_without_issue():
+    row = parse("prodotto;quantità;totale\nA;1;\n").rows[0]
+
+    assert row.total is None
+    assert row.issues == ()
+
+
+def test_empty_excel_total_cell_stays_null_without_issue():
+    result = sales_import.parse_sales_file("vendite.xlsx", xlsx_bytes([["A", 1, None]]), None)
+
+    assert result.rows[0].total is None
+    assert result.rows[0].issues == ()
+
+
+def test_present_invalid_total_is_still_flagged():
+    row = parse("prodotto;quantità;totale\nA;1;abc\n").rows[0]
+
+    assert row.total is None
+    assert row.issues
+
+
+def test_missing_product_is_still_flagged_when_total_column_absent():
+    row = parse("prodotto;quantità\n;1\n").rows[0]
+
+    assert "prodotto: campo obbligatorio mancante" in row.issues
 
 
 @pytest.mark.parametrize("text", ["prodotto;quantità;totale\n", "prodotto;quantità;totale\n\n  \n"])

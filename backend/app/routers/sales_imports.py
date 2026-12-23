@@ -1,12 +1,15 @@
+import datetime as dt
 import hashlib
 import os
 import re
 import uuid
+from decimal import Decimal
 
 from fastapi import (
     APIRouter, Depends, File, Form,
     HTTPException, Request, UploadFile,
 )
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -27,11 +30,14 @@ from app.models import (
     SalesImportDraft,
     SalesImportDraftRow,
 )
+from app.models.bank_import_draft import utc_now
 from app.permissions import DelegablePermission
 from app.routers.upload_files import document_urls
 from app.services.bank_statement_common import get_default_limits
 from app.services.sales_import import SalesImportError
 from app.services.sales_import_drafts import (
+    PLU_CODE_MAX_LENGTH,
+    PRODUCT_NAME_MAX_LENGTH,
     SUPPORTED_EXTENSIONS,
     extension_of,
     max_upload_bytes,
@@ -111,6 +117,7 @@ def draft_to_dict(draft):
         "extraction_method": draft.extraction_method,
         "extraction_status": draft.extraction_status,
         "extraction_metadata": draft.extraction_metadata,
+        "review": review_summary(draft),
         "document": {
             "id": draft.document.id,
             "month": draft.document.month,
@@ -135,9 +142,37 @@ def draft_to_dict(draft):
                 "original_values": row.original_values,
                 "flags": row.flags,
                 "is_deleted": row.is_deleted,
+                "edited_at": row.edited_at.isoformat() if row.edited_at else None,
             }
             for row in draft.rows
         ],
+    }
+
+
+def review_summary(draft):
+    """Stato di revisione: le pagine OCR mancanti non dipendono dalle righe."""
+    ocr_missing = draft.extraction_status in {"partial", "ocr_required"}
+    unresolved = sum(
+        1
+        for row in draft.rows
+        if not row.is_deleted
+        for flag in row.flags or []
+        if flag.get("severity") == "review" and not flag.get("resolved")
+    )
+
+    blocking = []
+
+    if ocr_missing:
+        blocking.append("ocr_pages_missing")
+
+    if unresolved:
+        blocking.append("unresolved_anomalies")
+
+    return {
+        "ocr_pages_missing": ocr_missing,
+        "ocr_pages": list(draft.extraction_metadata.get("ocr_pages") or []) if ocr_missing else [],
+        "unresolved_anomaly_count": unresolved,
+        "blocking_reasons": blocking,
     }
 
 
@@ -373,3 +408,450 @@ def read_draft(
         raise HTTPException(404, "Bozza di importazione non trovata.")
 
     return draft_to_dict(draft)
+
+
+class DraftVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1)
+
+
+class DraftRowFields(DraftVersion):
+    product_name: str | None = Field(default=None, max_length=PRODUCT_NAME_MAX_LENGTH)
+    plu_code: str | None = Field(default=None, max_length=PLU_CODE_MAX_LENGTH)
+    quantity: Decimal | None = Field(
+        default=None,
+        max_digits=14,
+        decimal_places=4,
+        ge=0,
+        allow_inf_nan=False,
+    )
+    total: Decimal | None = Field(
+        default=None,
+        max_digits=14,
+        decimal_places=2,
+        ge=0,
+        allow_inf_nan=False,
+    )
+    sale_date: dt.date | None = None
+    period_start: dt.date | None = None
+    period_end: dt.date | None = None
+
+
+class DraftFlagResolution(DraftVersion):
+    codes: list[str] = Field(min_length=1, max_length=20)
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class DraftCancel(DraftVersion):
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+EXTRACTED_FIELDS = (
+    "product_name",
+    "plu_code",
+    "granularity",
+    "sale_date",
+    "period_start",
+    "period_end",
+    "quantity",
+    "total",
+)
+
+
+def editable_draft(request, db, context, draft_id, version):
+    context = revalidate_active_bar_context(
+        request, db, context.bar.id, lock=True,
+    )
+
+    require_financial_permissions(
+        context,
+        DelegablePermission.DOCUMENTS_EDIT,
+    )
+
+    draft = get_draft(db, context, draft_id, lock=True)
+    check_pending_version(draft, version)
+
+    return draft, context
+
+
+def reviewable_draft(request, db, context, draft_id, version):
+    context = revalidate_active_bar_context(
+        request, db, context.bar.id, lock=True,
+    )
+
+    require_financial_permissions(
+        context,
+        DelegablePermission.DOCUMENTS_REVIEW,
+    )
+
+    draft = get_draft(db, context, draft_id, lock=True)
+    check_pending_version(draft, version)
+
+    return draft, context
+
+
+def get_draft(db, context, draft_id, *, lock=False):
+    query = scoped_drafts(context).where(SalesImportDraft.id == draft_id)
+
+    if lock:
+        query = query.with_for_update(
+            of=SalesImportDraft
+        ).execution_options(populate_existing=True)
+
+    draft = db.scalar(query)
+
+    if draft is None:
+        raise HTTPException(404, "Bozza di importazione non trovata.")
+
+    return draft
+
+
+def check_pending_version(draft, version):
+    if draft.status != "pending":
+        raise HTTPException(
+            409, "La bozza non è più in attesa di revisione."
+        )
+
+    if draft.version != version:
+        raise HTTPException(
+            409, "La bozza è stata modificata. Ricarica i dati."
+        )
+
+
+def find_row(draft, row_id):
+    for row in draft.rows:
+        if row.id == row_id:
+            return row
+
+    raise HTTPException(404, "Riga non trovata.")
+
+
+def active_row(draft, row_id):
+    row = find_row(draft, row_id)
+
+    if row.is_deleted:
+        raise HTTPException(
+            409, "La riga è esclusa. Ripristinala per modificarla."
+        )
+
+    return row
+
+
+def serialize_value(value):
+    if isinstance(value, Decimal):
+        return format(value, "f")
+
+    if isinstance(value, dt.date):
+        return value.isoformat()
+
+    return value
+
+
+def snapshot_extracted(row):
+    """Conserva i valori estratti prima della prima modifica di campo."""
+    if row.original_values.get("source") == "manual":
+        return
+
+    if "extracted_fields" in row.original_values:
+        return
+
+    snapshot = {
+        field: serialize_value(getattr(row, field))
+        for field in EXTRACTED_FIELDS
+    }
+
+    row.original_values = {
+        **row.original_values,
+        "extracted_fields": snapshot,
+    }
+
+
+def check_date(value):
+    if value is not None and not 1990 <= value.year <= 2100:
+        raise HTTPException(422, "Data non valida.")
+
+
+def apply_row_fields(row, payload):
+    values = payload.model_dump(exclude_unset=True, exclude={"version"})
+
+    if "product_name" in values:
+        name = (values["product_name"] or "").strip()
+
+        if not name:
+            raise HTTPException(422, "Il nome prodotto è obbligatorio.")
+
+        values["product_name"] = name
+
+    if values.get("plu_code") is not None:
+        code = values["plu_code"].strip()
+
+        if not code:
+            raise HTTPException(422, "Il codice PLU non può essere vuoto.")
+
+        values["plu_code"] = code
+
+    if "quantity" in values:
+        if values["quantity"] is None:
+            raise HTTPException(422, "La quantità è obbligatoria.")
+
+        values["quantity"] = values["quantity"].quantize(Decimal("0.0001"))
+
+    if values.get("total") is not None:
+        values["total"] = values["total"].quantize(Decimal("0.01"))
+
+    for field in ("sale_date", "period_start", "period_end"):
+        check_date(values.get(field))
+
+    # Le date giornaliere e i periodi non si sovrappongono: il valore
+    # finale viene validato prima di toccare la riga.
+    sale_date = values.get("sale_date", row.sale_date)
+    period_start = values.get("period_start", row.period_start)
+    period_end = values.get("period_end", row.period_end)
+
+    if sale_date and (period_start or period_end):
+        raise HTTPException(
+            422,
+            "Indica una sola modalità: data giornaliera oppure periodo.",
+        )
+
+    if (period_start is None) != (period_end is None):
+        raise HTTPException(422, "Indica sia inizio sia fine del periodo.")
+
+    if period_start and period_end and period_start > period_end:
+        raise HTTPException(422, "Il periodo non è valido.")
+
+    snapshot_extracted(row)
+
+    for field, value in values.items():
+        setattr(row, field, value)
+
+    if sale_date:
+        row.granularity = "day"
+    elif period_start:
+        row.granularity = "period"
+    else:
+        row.granularity = None
+
+
+def save_draft_change(db, draft, row, context):
+    row.edited_by_user_id = context.user.id
+    row.edited_at = utc_now()
+
+    draft.version += 1
+    draft.updated_at = utc_now()
+
+    try:
+        db.flush()
+        response = draft_to_dict(draft)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return response
+
+
+@router.patch("/drafts/{draft_id}/rows/{row_id}")
+def update_draft_row(
+    draft_id: int,
+    row_id: int,
+    payload: DraftRowFields,
+    request: Request,
+    _auth_session: AuthSession = Depends(require_session_csrf),
+    context: BarContext = Depends(get_active_bar_context),
+    db: Session = Depends(get_db),
+):
+    draft, context = editable_draft(
+        request, db, context, draft_id, payload.version,
+    )
+
+    row = active_row(draft, row_id)
+
+    if not payload.model_fields_set - {"version"}:
+        raise HTTPException(422, "Nessuna modifica indicata.")
+
+    apply_row_fields(row, payload)
+
+    return save_draft_change(db, draft, row, context)
+
+
+@router.post("/drafts/{draft_id}/rows", status_code=201)
+def add_draft_row(
+    draft_id: int,
+    payload: DraftRowFields,
+    request: Request,
+    _auth_session: AuthSession = Depends(require_session_csrf),
+    context: BarContext = Depends(get_active_bar_context),
+    db: Session = Depends(get_db),
+):
+    draft, context = editable_draft(
+        request, db, context, draft_id, payload.version,
+    )
+
+    if len(draft.rows) >= get_default_limits().max_transactions:
+        raise HTTPException(422, "Numero massimo di righe raggiunto.")
+
+    if not payload.product_name or payload.quantity is None:
+        raise HTTPException(
+            422, "Inserisci nome prodotto e quantità."
+        )
+
+    if (
+        payload.sale_date is None
+        and payload.period_start is None
+        and payload.period_end is None
+    ):
+        raise HTTPException(
+            422, "Inserisci una data giornaliera oppure un periodo."
+        )
+
+    row = SalesImportDraftRow(
+        position=max(
+            (item.position for item in draft.rows),
+            default=0,
+        ) + 1,
+        original_values={"source": "manual"},
+        flags=[],
+        is_deleted=False,
+    )
+
+    apply_row_fields(row, payload)
+
+    draft.rows.append(row)
+
+    return save_draft_change(db, draft, row, context)
+
+
+@router.post("/drafts/{draft_id}/rows/{row_id}/exclude")
+def exclude_draft_row(
+    draft_id: int,
+    row_id: int,
+    payload: DraftVersion,
+    request: Request,
+    _auth_session: AuthSession = Depends(require_session_csrf),
+    context: BarContext = Depends(get_active_bar_context),
+    db: Session = Depends(get_db),
+):
+    draft, context = editable_draft(
+        request, db, context, draft_id, payload.version,
+    )
+
+    row = find_row(draft, row_id)
+
+    if row.is_deleted:
+        raise HTTPException(409, "La riga è già esclusa.")
+
+    row.is_deleted = True
+
+    return save_draft_change(db, draft, row, context)
+
+
+@router.post("/drafts/{draft_id}/rows/{row_id}/restore")
+def restore_draft_row(
+    draft_id: int,
+    row_id: int,
+    payload: DraftVersion,
+    request: Request,
+    _auth_session: AuthSession = Depends(require_session_csrf),
+    context: BarContext = Depends(get_active_bar_context),
+    db: Session = Depends(get_db),
+):
+    draft, context = editable_draft(
+        request, db, context, draft_id, payload.version,
+    )
+
+    row = find_row(draft, row_id)
+
+    if not row.is_deleted:
+        raise HTTPException(409, "La riga non è esclusa.")
+
+    row.is_deleted = False
+
+    return save_draft_change(db, draft, row, context)
+
+
+@router.post("/drafts/{draft_id}/rows/{row_id}/flags/resolve")
+def resolve_row_flags(
+    draft_id: int,
+    row_id: int,
+    payload: DraftFlagResolution,
+    request: Request,
+    _auth_session: AuthSession = Depends(require_session_csrf),
+    context: BarContext = Depends(get_active_bar_context),
+    db: Session = Depends(get_db),
+):
+    draft, context = reviewable_draft(
+        request, db, context, draft_id, payload.version,
+    )
+
+    row = active_row(draft, row_id)
+
+    requested = set(payload.codes)
+    open_codes = {
+        flag.get("code")
+        for flag in row.flags or []
+        if not flag.get("resolved")
+    }
+
+    if not requested <= open_codes:
+        raise HTTPException(
+            422, "Anomalie aperte non trovate per i codici indicati."
+        )
+
+    now = utc_now().isoformat()
+    note = payload.note.strip() if payload.note else None
+
+    row.flags = [
+        {
+            **flag,
+            "resolved": True,
+            "resolved_by_user_id": context.user.id,
+            "resolved_at": now,
+            "resolution_note": note,
+        }
+        if not flag.get("resolved") and flag.get("code") in requested
+        else flag
+        for flag in row.flags or []
+    ]
+
+    return save_draft_change(db, draft, row, context)
+
+
+@router.post("/drafts/{draft_id}/discard")
+def discard_draft(
+    draft_id: int,
+    payload: DraftCancel,
+    request: Request,
+    _auth_session: AuthSession = Depends(require_session_csrf),
+    context: BarContext = Depends(get_active_bar_context),
+    db: Session = Depends(get_db),
+):
+    draft, context = reviewable_draft(
+        request, db, context, draft_id, payload.version,
+    )
+
+    reason = payload.reason.strip()
+
+    if not reason:
+        raise HTTPException(422, "Indica il motivo dell'annullamento.")
+
+    try:
+        draft.status = "discarded"
+        draft.discarded_at = utc_now()
+        draft.discarded_by_user_id = context.user.id
+        draft.discard_reason = reason
+        draft.version += 1
+        draft.updated_at = utc_now()
+
+        draft.document.status = "Scartato"
+        draft.document.result = "Report vendite scartato"
+
+        db.flush()
+        response = draft_to_dict(draft)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return response

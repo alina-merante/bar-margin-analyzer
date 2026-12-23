@@ -37,7 +37,8 @@ FIELD_LABELS = {
     "period_start": "inizio periodo",
     "period_end": "fine periodo",
 }
-REQUIRED_FIELDS = ("product", "quantity", "total")
+# Il totale è opzionale: se manca o è vuoto resta NULL, mai zero.
+REQUIRED_FIELDS = ("product", "quantity")
 FIELDS = tuple(FIELD_LABELS)
 
 _RAW_HEADER_ALIASES = {
@@ -358,7 +359,9 @@ def _build_row(
         elif sale_date and not period_start <= sale_date <= period_end:
             issues.append("data fuori dal periodo indicato")
 
-    if len(cells) < header_width:
+    # Una riga che termina senza la sola colonna del totale è una cella vuota, non una riga incompleta.
+    omitted = range(len(cells), header_width)
+    if any(index != columns.get("total") for index in omitted):
         issues.append(f"riga incompleta: {len(cells)} colonne su {header_width}")
     mapped = set(columns.values())
     for index, cell_value in enumerate(cells):
