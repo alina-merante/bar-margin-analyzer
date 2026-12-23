@@ -33,6 +33,7 @@ from app.config import (
 from app.permissions import DelegablePermission
 from app.models.document import Document
 from app.models.bank_import_draft import BankImportDraft, BankImportDraftRow
+from app.models.sales_import_draft import SalesImportDraft
 from app.models.cash_closure_intake import CashClosureIntake
 from app.models.daily_cash_closure import DailyCashClosure
 from app.models.transaction import Transaction
@@ -1249,6 +1250,21 @@ def delete_document(
                 status_code=409,
                 detail="inconsistent document links",
             )
+
+    linked_sales_draft_id = db.scalar(
+        select(SalesImportDraft.id).where(
+            SalesImportDraft.document_id == document.id
+        )
+    )
+
+    if linked_sales_draft_id is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Il documento è collegato a una bozza di importazione PLU "
+                "e non può essere eliminato."
+            ),
+        )
 
     if any(intake.status == "approved" for intake in intakes):
         raise HTTPException(
